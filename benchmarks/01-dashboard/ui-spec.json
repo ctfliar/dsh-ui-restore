@@ -1,0 +1,62 @@
+{
+  "version": 1,
+  "name": "bench-01-dashboard",
+  "viewport": { "width": 320, "height": 240, "dpr": 1 },
+  "tolerance": { "length": 0.5, "number": 0.01, "color": 0 },
+  "notes": "4 个 pass 夹具之一：design.png 由同一页同视口截图生成，diff 与探针应全过。",
+  "elements": [
+    {
+      "selector": ".header",
+      "label": "顶栏",
+      "properties": {
+        "backgroundColor": "#0f172a",
+        "height": "44px"
+      }
+    },
+    {
+      "selector": ".logo",
+      "label": "Logo 色块",
+      "properties": {
+        "width": "16px",
+        "height": "16px",
+        "backgroundColor": "#38bdf8"
+      }
+    },
+    {
+      "selector": ".card",
+      "label": "统计卡片",
+      "properties": {
+        "width": "68px",
+        "height": "68px",
+        "backgroundColor": "#ffffff",
+        "borderColor": "#e2e8f0"
+      }
+    },
+    {
+      "selector": ".accent",
+      "label": "卡片色条",
+      "properties": {
+        "height": "4px",
+        "backgroundColor": "#2563eb"
+      }
+    },
+    {
+      "selector": ".panel",
+      "label": "面板",
+      "properties": {
+        "backgroundColor": "#f1f5f9",
+        "paddingTop": "12px",
+        "height": "84px"
+      }
+    },
+    {
+      "selector": ".chip",
+      "label": "主按钮色块",
+      "properties": {
+        "width": "120px",
+        "height": "32px",
+        "backgroundColor": "#2563eb"
+      }
+    }
+  ]
+}

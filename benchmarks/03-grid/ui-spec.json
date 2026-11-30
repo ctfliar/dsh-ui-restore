@@ -1,0 +1,51 @@
+{
+  "version": 1,
+  "name": "bench-03-grid",
+  "viewport": { "width": 320, "height": 240, "dpr": 1 },
+  "tolerance": { "length": 0.5, "number": 0.01, "color": 0 },
+  "notes": "4 个 pass 夹具之一：design.png 由同一页同视口截图生成，diff 与探针应全过。",
+  "elements": [
+    {
+      "selector": ".grid",
+      "label": "栅格容器",
+      "properties": {
+        "display": "flex",
+        "flexWrap": "wrap",
+        "gap": "8px",
+        "paddingTop": "16px",
+        "paddingLeft": "16px"
+      }
+    },
+    {
+      "selector": ".tile",
+      "label": "色块 1",
+      "properties": {
+        "width": "140px",
+        "height": "56px",
+        "backgroundColor": "#dbeafe"
+      }
+    },
+    {
+      "selector": ".tile-4",
+      "label": "色块 4",
+      "properties": {
+        "backgroundColor": "#fee2e2"
+      }
+    },
+    {
+      "selector": ".tile-6",
+      "label": "色块 6",
+      "properties": {
+        "backgroundColor": "#f1f5f9"
+      }
+    },
+    {
+      "selector": ".bar",
+      "label": "底部条",
+      "properties": {
+        "height": "12px",
+        "backgroundColor": "#0f172a"
+      }
+    }
+  ]
+}

@@ -1,0 +1,56 @@
+{
+  "version": 1,
+  "name": "bench-04-form",
+  "viewport": { "width": 320, "height": 240, "dpr": 1 },
+  "tolerance": { "length": 0.5, "number": 0.01, "color": 0 },
+  "notes": "4 个 pass 夹具之一：design.png 由同一页同视口截图生成，diff 与探针应全过。",
+  "elements": [
+    {
+      "selector": ".form",
+      "label": "表单卡片",
+      "properties": {
+        "width": "288px",
+        "backgroundColor": "#ffffff",
+        "paddingTop": "12px"
+      }
+    },
+    {
+      "selector": ".row",
+      "label": "表单行",
+      "properties": {
+        "display": "flex",
+        "alignItems": "center",
+        "gap": "8px",
+        "height": "32px"
+      }
+    },
+    {
+      "selector": ".label-block",
+      "label": "标签色块",
+      "properties": {
+        "width": "64px",
+        "height": "16px",
+        "backgroundColor": "#cbd5e1"
+      }
+    },
+    {
+      "selector": ".input",
+      "label": "输入框",
+      "properties": {
+        "width": "192px",
+        "height": "32px",
+        "backgroundColor": "#ffffff",
+        "borderColor": "#cbd5e1"
+      }
+    },
+    {
+      "selector": ".submit",
+      "label": "提交按钮色块",
+      "properties": {
+        "width": "96px",
+        "height": "32px",
+        "backgroundColor": "#2563eb"
+      }
+    }
+  ]
+}

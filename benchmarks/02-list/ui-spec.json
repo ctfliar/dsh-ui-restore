@@ -1,0 +1,86 @@
+{
+  "version": 1,
+  "name": "bench-02-list",
+  "viewport": { "width": 320, "height": 240, "dpr": 1 },
+  "tolerance": { "length": 0.5, "number": 0.01, "color": 0 },
+  "notes": "4 个 pass 夹具之一：design.png 由同一页同视口截图生成，diff 与探针应全过。",
+  "elements": [
+    {
+      "selector": ".toolbar",
+      "label": "工具栏",
+      "properties": {
+        "height": "40px",
+        "backgroundColor": "#f8fafc",
+        "paddingLeft": "12px"
+      }
+    },
+    {
+      "selector": ".search",
+      "label": "搜索框",
+      "properties": {
+        "width": "180px",
+        "height": "24px",
+        "backgroundColor": "#ffffff",
+        "borderColor": "#cbd5e1"
+      }
+    },
+    {
+      "selector": ".action",
+      "label": "主操作色块",
+      "properties": {
+        "width": "64px",
+        "height": "24px",
+        "backgroundColor": "#2563eb"
+      }
+    },
+    {
+      "selector": ".row",
+      "label": "列表行",
+      "properties": {
+        "width": "296px",
+        "height": "36px",
+        "backgroundColor": "#ffffff",
+        "borderColor": "#e2e8f0"
+      }
+    },
+    {
+      "selector": ".dot",
+      "label": "状态圆点",
+      "properties": {
+        "width": "12px",
+        "height": "12px",
+        "backgroundColor": "#16a34a"
+      }
+    },
+    {
+      "selector": ".badge-ok",
+      "label": "已完成徽标",
+      "properties": {
+        "width": "56px",
+        "height": "20px",
+        "backgroundColor": "#dcfce7"
+      }
+    },
+    {
+      "selector": ".badge-warn",
+      "label": "待处理徽标",
+      "properties": {
+        "backgroundColor": "#fef3c7"
+      }
+    },
+    {
+      "selector": ".badge-err",
+      "label": "异常徽标",
+      "properties": {
+        "backgroundColor": "#fee2e2"
+      }
+    },
+    {
+      "selector": ".badge-idle",
+      "label": "空闲徽标（06 中缺失）",
+      "properties": {
+        "backgroundColor": "#f1f5f9"
+      }
+    }
+  ]
+}

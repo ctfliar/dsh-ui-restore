@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<title>bench 06 · list（尺寸/间距变化 + 元素缺失）</title>
+<style>
+  /* fail 夹具：相对 02-list 加高工具栏与行高、放大行间距，并删掉第 4 行（badge-idle 缺失）。 */
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: #ffffff; }
+  body { width: 320px; height: 240px; overflow: hidden; }
+  .toolbar { height: 48px; background: #f8fafc; padding: 8px 12px; display: flex; gap: 8px; align-items: center; }
+  .search { width: 180px; height: 24px; background: #ffffff; border: 1px solid #cbd5e1; }
+  .action { width: 64px; height: 24px; background: #2563eb; margin-left: auto; }
+  .list { padding: 12px; display: flex; flex-direction: column; gap: 12px; }
+  .row { width: 296px; height: 48px; background: #ffffff; border: 1px solid #e2e8f0; padding: 0 10px; display: flex; align-items: center; gap: 8px; }
+  .dot { width: 12px; height: 12px; background: #16a34a; }
+  .dot-warn { background: #f59e0b; }
+  .dot-err { background: #ef4444; }
+  .badge { width: 56px; height: 20px; margin-left: auto; }
+  .badge-ok { background: #dcfce7; }
+  .badge-warn { background: #fef3c7; }
+  .badge-err { background: #fee2e2; }
+</style>
+</head>
+<body>
+  <div class="toolbar"><div class="search"></div><div class="action"></div></div>
+  <div class="list">
+    <div class="row"><div class="dot"></div><div class="badge badge-ok"></div></div>
+    <div class="row"><div class="dot dot-warn"></div><div class="badge badge-warn"></div></div>
+    <div class="row"><div class="dot dot-err"></div><div class="badge badge-err"></div></div>
+  </div>
+</body>
+</html>

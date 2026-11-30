@@ -1,0 +1,4 @@
+{
+  "expected": "fail",
+  "reason": "variant 加高工具栏（40→48）与行高（36→48）、放大行间距（8→12）并删除第 4 行（badge-idle 元素缺失），design 与契约仍是原版；diff 与探针都应判 fail。"
+}

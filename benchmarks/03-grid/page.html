@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<title>bench 03 · grid</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: #f8fafc; }
+  body { width: 320px; height: 240px; overflow: hidden; }
+  .grid { display: flex; flex-wrap: wrap; gap: 8px; padding: 16px; }
+  .tile { width: 140px; height: 56px; background: #dbeafe; }
+  .tile-2 { background: #dcfce7; }
+  .tile-3 { background: #fef3c7; }
+  .tile-4 { background: #fee2e2; }
+  .tile-5 { background: #e0e7ff; }
+  .tile-6 { background: #f1f5f9; }
+  .bar { margin: 0 16px; height: 12px; background: #0f172a; }
+</style>
+</head>
+<body>
+  <div class="grid">
+    <div class="tile"></div>
+    <div class="tile tile-2"></div>
+    <div class="tile tile-3"></div>
+    <div class="tile tile-4"></div>
+    <div class="tile tile-5"></div>
+    <div class="tile tile-6"></div>
+  </div>
+  <div class="bar"></div>
+</body>
+</html>

@@ -98,6 +98,7 @@
     "styleBaseline": "风格基线",
     "styleBaselineUsed": "仅作风格参考，不参与像素判定",
     "styleOnlyNote": "本次未提供 design，只按档案 styleBaseline 计算风格指标；没有像素判定与 pass 结论。",
+    "baselineStale": "基线「{name}」的 compare.json 已过期（基线在 save 后已更新）；报告已忽略该结果，请重新运行 baseline compare。",
     "workspace": "会话工作区",
     "sessionId": "会话 ID",
     "callId": "调用 ID",

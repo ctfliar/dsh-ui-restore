@@ -5,6 +5,42 @@
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-11-30
+
+### Added
+
+- **基线管理**：`lib/baseline.js` + `scripts/baseline.mjs` 提供 `save` / `compare` / `list`；
+  基线目录含 `shot.png` 与 `meta.json`（shot SHA-256、viewport、profileHash、冻结阈值），
+  同 id 重存先归档到 `history/<stamp>/`；`compare.json` 记录分数、通过与否、区域、耗时与哈希；
+  旧对比标记 `stale`，报告不采信并告警；`ui_report` 新增「基线对比」段（Markdown/HTML）。
+- **小基准**：`benchmarks/` 6 个静态夹具（4 pass / 2 fail，各含 page/design/ui-spec/label），
+  `scripts/benchmark.mjs` 一次 launch 跑 capture → diff → probe，输出 `benchmarks/results.md|json`；
+  当前 accuracy **6/6（100%）**、false-pass 0、false-fail 0、平均风格分 0.9347、约 12s；
+  CI e2e job 增加 benchmark 步骤；文档明确这是 smoke benchmark，不是行业基准。
+- **SARIF / JUnit 导出**：`ui_report` 新增 `formats`（默认 `["markdown","html"]`），支持 `sarif` 与 `junit`，
+  分别写 `report.sarif.json`（SARIF 2.1.0）与 `report.junit.xml`（suite 名带 run id）；
+  失败 probe / selectorMiss / 审计问题映射为 result/testcase；默认行为不变。
+- `npm run check` 覆盖 `lib/baseline.js`、`scripts/baseline.mjs`、`scripts/benchmark.mjs`。
+
+### Changed
+
+- `ui_report` 的 `formats` 参数为加法式：不传时仍只生成 Markdown 与 HTML。
+
+### Fixed
+
+- 基线 `stale` 告警改为 locale 标签（`labels.baselineStale`），中文报告不再中英混排；selftest 增加
+  zh/en 断言。
+
+### Known
+
+- SARIF 输出有意省略 `$schema`（离线报告不引入外链；SARIF 2.1.0 中该字段可选），文档已注明。
+- 无基线数据时 `report.html` 导航多两个空行（内容无影响，留待后续清理）。
+- benchmark 为 smoke 级：6 个合成夹具，不代表真实项目分布。
+
+### Tests
+
+- `check` 通过；`selftest` 58 PASS；`selftest:browser` 65 PASS；`e2e` 10 PASS；benchmark 6/6；KB `--check` 一致。
+
 ## [0.5.0] - 2026-11-28
 
 ### Added

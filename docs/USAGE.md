@@ -353,6 +353,142 @@ Paper 写类工具在普通验收流程里仍然禁用（见 3.1），设计模�
 - **i18n**：报告文案来自 `locale/zh.json` 与 `locale/en.json`，两语言 key 集合必须一致；
   `meta.title` / `meta.description` 供插件页展示（不声明 `meta.detail`，README 作为回退）。
 
+## 5C. 基线管理（和上次比）
+
+「设计图 diff」和「基线 diff」回答的是两个问题：
+
+| 比什么 | 命令/工具 | 回答的问题 | 判定 |
+| --- | --- | --- | --- |
+| 设计图 vs 截图 | `ui_diff` / `ui_probe` | 像不像设计稿 / 契约 | 决定本轮还原是否 `pass` |
+| 基线截图 vs 当前截图 | `scripts/baseline.mjs compare` | 有没有把上一版已经做对的地方改坏（回归） | 用建基线时冻结的合格线单独判定 |
+
+基线不是设计稿的替代品，也不是档案里的 `styleBaseline`（那是风格参考图）；它只是一张
+「上次验收通过的截图 + 元数据」，用来做回归对比。两者可以同时使用，报告会分别输出
+「差异区域」与「基线对比」两段。
+
+### 5C.1 命令
+
+```bash
+# 1) 首次验收通过后保存基线（可同时归档设计稿，便于追溯）
+node scripts/baseline.mjs save \
+  --name landing \
+  --shot output/ui-restore/run-20261130-101500/shot.png \
+  --run  output/ui-restore/run-20261130-101500 \
+  --design output/ui-restore/run-20261130-101500/design.png \
+  --note "首版验收通过"
+
+# 2) 后续每轮截图与基线比（输出分数、pass/drift、热力图与左右对照）
+node scripts/baseline.mjs compare \
+  --name landing \
+  --shot output/ui-restore/run-20261130-101500/shot-v2.png \
+  --run  output/ui-restore/run-20261130-101500
+
+# 3) 查看基线列表、最近分数与 compare 状态
+node scripts/baseline.mjs list --run output/ui-restore/run-20261130-101500
+```
+
+`--cwd <dir>` 可指定工作区根目录（缺省 `process.cwd()`）。所有路径（run / shot / design）
+都经过工作区边界校验，越界直接报错、不读写。
+
+### 5C.2 产物与状态
+
+```text
+<run>/baseline/<id>/
+  shot.png                  基线截图
+  design.png                可选：save 时一并归档的设计稿
+  meta.json                 基线元数据
+  compare.json              最近一次 compare 结果
+  compare-diff.png          差异热力图
+  compare-side-by-side.png  基线 | 当前 左右对照
+  history/<stamp>/          重新 save 时旧基线文件的副本
+```
+
+- `meta.json`：`name` / `createdAt` / `shotSha256` / `viewport` / `profileHash` / `note`，
+  以及归档的 `design.path` / `design.sha256`、冻结的 `threshold` / `tolerance` 与 `history`。
+  视口、档案哈希与合格线在 `save` 时从同一 run 的 `meta.json` 读取；`profileHash` 是档案内容
+  规范化后的 SHA-256，用来确认基线与当前档案是同一套。
+- `compare.json`：`score` / `pass` / `diffRatio` / `deltas`（较上次分数、视口、截图尺寸）/
+  `createdAt` / `shotSha256` / `baselineShotSha256` / 差异区域 / 耗时。
+- **不删除旧基线**：同一 `--name` 再次 `save` 时，旧文件先复制到 `history/<stamp>/`，再覆盖
+  `shot.png` / `meta.json`。旧 `compare.json` 会保留但标成 `stale`（基线哈希已变），
+  `list` 会提示，报告不会采信过期结果；重新 `compare` 即覆盖为最新结果。
+- `compare` 退出码：`0` 通过，`2` 低于基线合格线（drift），`1` 参数/执行错误；便于接 CI。
+- `ui_report` 读取同一 `<run>/baseline/*/compare.json`，在 Markdown 与 HTML 增加
+  「基线对比」段（基线名 / 保存时间 / 对比时间 / 分数 / 是否通过）；没有可采信的对比结果时
+  整段省略。
+
+### 5C.3 什么时候更新基线
+
+1. **首次验收通过**时保存；没有通过前不要建基线，否则会把缺陷固化成「正确」。
+2. 普通迭代只 `compare`，不要为了让分数好看而更新基线；drift 先看热力图定位回归。
+3. **有意改版 / 设计变更 / 产品确认差异可接受**后，再重新 `save` 覆盖基线，并在 `--note`
+   写清原因（旧版本已自动归档，可追溯）。
+4. 基线截图与当前截图建议同设备档、同 DPR；尺寸不同时 `compare` 会按基线画布等比对齐，
+   并在 `sizeMismatch` / `deltas.shotSize` 里标出，不要把缩放差异当成真实回归。
+
+## 5D. CI 导出：SARIF 与 JUnit（0.6.0）
+
+`ui_report` 默认仍只写 `report.md` + `report.html`。要接 CI，用可选参数 `formats` **追加**机器可读报告：
+
+```json
+{ "run": "output/ui-restore/run-20261130-101500", "formats": ["sarif", "junit"] }
+```
+
+产物与既有报告同目录：
+
+| formats 项 | 产物 | 用途 |
+| --- | --- | --- |
+| `markdown`（默认） | `report.md` | 给人和 agent 引用；**始终生成** |
+| `html`（默认） | `report.html` | 单文件、无 JS、无外链；**始终生成** |
+| `sarif` | `report.sarif.json` | SARIF 2.1.0，接 GitHub code scanning 等静态分析入口 |
+| `junit` | `report.junit.xml` | JUnit XML，接 CI 测试报告面板 |
+
+- **默认行为不变**：不传 `formats` 时不会多出 `report.sarif.json` / `report.junit.xml`；
+  `markdown` / `html` 是既有产物，始终生成，`formats` 只决定是否追加 CI 导出。
+- `formats` 必须是数组；未知项（例如拼错的 `pdf`）直接报错，不会静默忽略。
+- **SARIF**：`version: "2.1.0"`。每个失败的 probe 属性一条 `result`（`ruleId = ui-restore/probe-check`）、
+  每个 `selectorMisses` 一条（`ui-restore/selector-miss`）、每个审计问题按 `kind` 一条
+  （`ui-restore/audit-<kind>`，如 `ui-restore/audit-overflow`）；`high` 映射为 `error`，
+  `medium` / `low` 映射为 `warning`。`locations` 优先用页面 URL（`file://` / `http(s)`），
+  没有 URL 时退到截图或报告路径，选择器写进 `logicalLocations`。没有问题时 `results` 是空数组。
+  为保持离线可读，不写 `$schema` 外链。
+- **JUnit**：一个 `testsuite`，`name` 带 run id（默认取 run 目录名，如 `dsh-ui-restore run-20261130-101500`）。
+  每个 probe 属性、`selectorMiss`、审计问题、diff 判定各一个 `testcase`；失败项给
+  `<failure message="...">`，style-only 或没有 diff 分数时给 `<skipped>`。所有文本按 XML 实体转义。
+- 这些导出只搬运既有证据，**不改变 `pass` / 阈值判定**，也不改变 `summary`；工具返回会多出
+  `sarifPath` / `junitPath`（未请求时没有这两个字段）。请求时也会写进
+  `meta.json.artifacts.reportSarif` / `reportJunit`。
+
+### 5D.1 GitHub Code Scanning
+
+先由验收步骤产出 `report.sarif.json`（`formats` 含 `sarif`），再上传：
+
+```yaml
+- name: Upload SARIF
+  uses: github/codeql-action/upload-sarif@v3
+  with:
+    sarif_file: output/ui-restore/run-20261130-101500/report.sarif.json
+    category: dsh-ui-restore
+```
+
+结果会按 `ruleId` 归组展示。注意：`locations` 是**页面 URI**，不是仓库源码行；code scanning 会展示
+规则、消息与所在页面，但不保证把某条样式差异映射到仓库里的具体行号。需要仓库行号时，应在业务侧
+另外建立 selector → 源码位置的映射，不要指望视觉报告猜出来。
+
+### 5D.2 JUnit 测试报告
+
+```yaml
+# 前提：验收步骤用 formats=["junit"]（或同时含 sarif）产出 report.junit.xml
+- name: Publish UI restoration test report
+  uses: mikepenz/action-junit-report@v4
+  with:
+    report_paths: output/ui-restore/run-20261130-101500/report.junit.xml
+```
+
+GitLab CI 可直接把文件放进 `artifacts:reports:junit`，其他 CI 用各自的 JUnit 插件或
+`report.junit.xml` 归档即可。失败计数包含失败的 probe 属性、`selectorMiss`、审计问题与
+diff 低于合格线四项；这些数字用于 CI 可视化，最终判定仍以报告正文与队长的 verdict 为准。
+
 ## 6. 怎么读 report.html
 
 `report.html` 是单文件、无 JavaScript、无外链，可直接双击打开：
@@ -365,12 +501,14 @@ Paper 写类工具在普通验收流程里仍然禁用（见 3.1），设计模�
 | 三图对照 | 设计图 / 截图 / 差异热力图（无设计源时显示占位说明） |
 | 风格指标 | 参考 vs 产出的风格分、色板距离（背景色 + 内容色板）、明度/饱和、边缘密度、填充率、背景与内容主色板、说明；没有 style 数据时整段省略 |
 | 风格基线 | 档案 `styleBaseline` 的路径、SHA-256 与用途（仅风格参考，不参与像素判定） |
+| 基线对比 | 基线名、保存 / 对比时间、分数与是否通过（来自 `<run>/baseline/*/compare.json`）；没有可采信的对比结果时整段省略 |
 | 差异区域 | 按 severity → 面积排序的连通域，含坐标、尺寸、像素占比 |
 | 属性差异 | 契约模式的逐属性 `expected / actual / delta / severity` 表 |
 | 探测发现 | 审计问题与字号/间距/颜色分布 |
 | 修复清单 | 按优先级收敛到关键项 |
 | 证据身份 | 会话 cwd / 会话 id / 调用 id 与时间 / design 与 shot 的 SHA-256 |
 | 夹具声明 | 本次视口 / 档案设备档 / 差异画布、设计源、阈值声明值与来源（含「声明阈值（已忽略）」）、已知问题 |
+| CI 导出（可选） | `report.sarif.json` / `report.junit.xml`，只有 `formats` 显式请求时生成；用法见 §5D |
 
 审计运行没有 expected 时，报告会显式写「本次未做设计比对（审计运行）」，不要把它当成比过设计稿。
 
@@ -389,6 +527,12 @@ Paper 写类工具在普通验收流程里仍然禁用（见 3.1），设计模�
 | 证据里的哈希/会话 id 对不上 | 图被换过或不是同一会话验的；重新截图并重跑 `ui_diff`，不要把旧报告当本轮证据 |
 | 差异区域很碎 | 页面有整体位移（padding 改动等）时会出现多条细区域；按面积与 severity 排序看 |
 | 风格分低但像素还原度很高 | 风格指标只提示色板/明暗/纹理差异（如参考图有渐变、阴影、纹理，被像素容差吸收），不改变判定；按 `style.notes` 的方向核对对应属性 |
+| 基线和设计图 diff 有什么区别 | 设计图 diff 判断「像不像设计」，决定本轮 pass；基线 diff 判断「有没有回归」，用建基线时冻结的合格线单独判定。两者可同时存在，报告分两段输出（见 §5C） |
+| `baseline compare` 退出码是 2 | 分数低于基线合格线（drift）：先看 `compare-diff.png` 定位回归；确认是有意改版后再重新 `save`，不要为了退出码 0 而放宽合格线 |
+| 重新 `save` 后报告里没有基线段 | 基线已被更新，旧 `compare.json` 被判为 stale 并忽略；重新跑一次 `baseline compare` 即可 |
+| 基线目录会被删除吗 | 不会。同一 id 重新 `save` 只把旧文件复制到 `history/<stamp>/` 再覆盖当前文件；清理历史由人决定 |
+| 怎么把报告接进 CI | 调 `ui_report` 时传 `formats: ["sarif", "junit"]`，生成 `report.sarif.json`（Code Scanning）与 `report.junit.xml`（测试报告）；默认不生成，见 §5D |
+| 传了 `formats` 却没看到 SARIF/JUnit | 检查数组里是否写成 `sarif` / `junit`（拼错会直接报错）；只请求 `sarif` 时不会生成 JUnit，反之亦然 |
 | `selectorMisses` 不为 0 | 让画师更新 selector 或给映射说明，不要留给验收者猜 |
 | 有 Paper 但不知道选哪个 artboard | `get_basic_info` 列出 `artboards`；按名称/宽高选，记录 id |
 | 没有设计稿，能不能直接开做 | 用户要求自主设计时走设计模式（3.5）：先出设计包再实现；只是不需要新设计时走 3.4 无素材，别自己画完顺手当设计源 |

@@ -44,6 +44,7 @@ jobs:
         run: |
           npm run check
           node --check scripts/e2e.mjs
+          node --check scripts/benchmark.mjs
 
       - name: Knowledge index check
         run: node scripts/knowledge-index.mjs --check
@@ -81,6 +82,23 @@ jobs:
       # 契约探针 → report；脚本内部断言失败会以非 0 退出。
       - name: Golden E2E (file:// fixtures, real browser)
         run: node scripts/e2e.mjs
+
+      # 小基准：6 个自带 label 的静态夹具，一次 launch 顺序跑 capture → diff → probe，
+      # 统计 accuracy / 假通过 / 假失败 / 平均风格分 / 耗时；判定与 label 不一致时非 0 退出。
+      - name: Smoke benchmark (6 labeled fixtures)
+        run: node scripts/benchmark.mjs
+
+      - name: Upload benchmark results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: benchmark-results
+          path: |
+            benchmarks/results.md
+            benchmarks/results.json
+            output/benchmark
+          if-no-files-found: ignore
+          retention-days: 7
 
       - name: Upload E2E artifacts
         if: always()

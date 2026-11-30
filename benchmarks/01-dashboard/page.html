@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>bench 01 · dashboard</title>
+<style>
+  /* 纯色块、整数像素布局、无文本/无字体/无外链：保证跨机器截图逐像素可重复。 */
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: #ffffff; }
+  body { width: 320px; height: 240px; overflow: hidden; }
+  .header { width: 320px; height: 44px; background: #0f172a; padding: 14px 12px; }
+  .logo { width: 16px; height: 16px; background: #38bdf8; }
+  .main { display: flex; gap: 8px; padding: 12px; }
+  .card { width: 68px; height: 68px; background: #ffffff; border: 1px solid #e2e8f0; }
+  .accent { height: 4px; background: #2563eb; }
+  .accent-2 { height: 4px; background: #16a34a; }
+  .accent-3 { height: 4px; background: #f59e0b; }
+  .accent-4 { height: 4px; background: #ef4444; }
+  .panel { margin: 12px 12px 0; height: 84px; background: #f1f5f9; padding: 12px; }
+  .chip { width: 120px; height: 32px; background: #2563eb; }
+</style>
+</head>
+<body>
+  <div class="header"><div class="logo"></div></div>
+  <div class="main">
+    <div class="card"><div class="accent"></div></div>
+    <div class="card"><div class="accent accent-2"></div></div>
+    <div class="card"><div class="accent accent-3"></div></div>
+    <div class="card"><div class="accent accent-4"></div></div>
+  </div>
+  <div class="panel"><div class="chip"></div></div>
+</body>
+</html>

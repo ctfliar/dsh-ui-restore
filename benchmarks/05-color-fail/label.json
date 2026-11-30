@@ -1,0 +1,4 @@
+{
+  "expected": "fail",
+  "reason": "variant 把顶栏、Logo、卡片色条、面板与主按钮改成红色/黄色系，design 与契约仍是原版；diff 与探针都应判 fail。"
+}

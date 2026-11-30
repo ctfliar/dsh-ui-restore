@@ -99,6 +99,7 @@
     "styleBaseline": "Style baseline",
     "styleBaselineUsed": "style reference only; never used for the pixel decision",
     "styleOnlyNote": "No design was provided, so only the profile styleBaseline was used for style metrics; there is no pixel decision and no pass verdict.",
+    "baselineStale": "Baseline \"{name}\": compare.json is stale after the baseline was re-saved; the report ignored it. Rerun baseline compare.",
     "workspace": "Session cwd",
     "sessionId": "Session ID",
     "callId": "Call ID",

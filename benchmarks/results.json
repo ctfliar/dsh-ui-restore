@@ -1,0 +1,391 @@
+{
+  "tool": "dsh-ui-restore",
+  "version": "0.5.0",
+  "kind": "smoke-benchmark",
+  "positioning": "这是 smoke benchmark（冒烟级小基准），不是行业基准：夹具只有 6 个、页面刻意简化，只验证验收闭环在已知答案上判得准不准，不代表真实项目的视觉验收覆盖率。",
+  "generatedAt": "2026-11-30T03:34:55.904Z",
+  "environment": {
+    "node": "v24.18.0",
+    "platform": "win32 x64",
+    "browserChannel": "msedge",
+    "launchCount": 1
+  },
+  "config": {
+    "tolerance": 24,
+    "threshold": 0.01,
+    "settleMs": 100,
+    "locale": "zh"
+  },
+  "summary": {
+    "fixtures": 6,
+    "expected": {
+      "pass": 4,
+      "fail": 2
+    },
+    "actual": {
+      "pass": 4,
+      "fail": 2
+    },
+    "correct": 6,
+    "accuracy": 1,
+    "accuracyText": "6/6（100.0%）",
+    "falsePass": 0,
+    "falseFail": 0,
+    "diffPass": 4,
+    "probePass": 4,
+    "avgStyleScore": 0.9347,
+    "avgStyleScorePass": 1,
+    "avgStyleScoreFail": 0.8039,
+    "elapsedMs": 12106,
+    "sessionMs": 11442,
+    "channel": "msedge",
+    "launchCount": 1
+  },
+  "fixtures": [
+    {
+      "id": "01-dashboard",
+      "expected": "pass",
+      "reason": "design.png 由同一页同视口截图生成；纯色块整数布局，diff 与 ui-spec 探针应全部通过。",
+      "actual": "pass",
+      "correct": true,
+      "viewport": {
+        "width": 320,
+        "height": 240,
+        "dpr": 1
+      },
+      "diff": {
+        "score": 1,
+        "diffRatio": 0,
+        "mismatchPixels": 0,
+        "totalPixels": 76800,
+        "regions": 0,
+        "pass": true,
+        "threshold": 0.01,
+        "tolerance": 24
+      },
+      "probe": {
+        "mode": "spec",
+        "total": 17,
+        "passed": 17,
+        "failed": 0,
+        "selectorMisses": [],
+        "failedChecks": [],
+        "pass": true
+      },
+      "style": {
+        "score": 1,
+        "deltas": {
+          "paletteDistance": 0,
+          "luma": 0,
+          "sat": 0,
+          "edgeDensity": 0,
+          "fillRatio": 0
+        }
+      },
+      "artifacts": {
+        "design": "benchmarks/01-dashboard/design.png",
+        "shot": "output/benchmark/20261130-113443/01-dashboard-shot.png",
+        "diff": "output/benchmark/20261130-113443/01-dashboard-diff.png",
+        "sideBySide": "output/benchmark/20261130-113443/01-dashboard-side-by-side.png"
+      },
+      "ms": 1929
+    },
+    {
+      "id": "02-list",
+      "expected": "pass",
+      "reason": "design.png 由同一页同视口截图生成；纯色块整数布局，diff 与 ui-spec 探针应全部通过。",
+      "actual": "pass",
+      "correct": true,
+      "viewport": {
+        "width": 320,
+        "height": 240,
+        "dpr": 1
+      },
+      "diff": {
+        "score": 1,
+        "diffRatio": 0,
+        "mismatchPixels": 0,
+        "totalPixels": 76800,
+        "regions": 0,
+        "pass": true,
+        "threshold": 0.01,
+        "tolerance": 24
+      },
+      "probe": {
+        "mode": "spec",
+        "total": 23,
+        "passed": 23,
+        "failed": 0,
+        "selectorMisses": [],
+        "failedChecks": [],
+        "pass": true
+      },
+      "style": {
+        "score": 1,
+        "deltas": {
+          "paletteDistance": 0,
+          "luma": 0,
+          "sat": 0,
+          "edgeDensity": 0,
+          "fillRatio": 0
+        }
+      },
+      "artifacts": {
+        "design": "benchmarks/02-list/design.png",
+        "shot": "output/benchmark/20261130-113443/02-list-shot.png",
+        "diff": "output/benchmark/20261130-113443/02-list-diff.png",
+        "sideBySide": "output/benchmark/20261130-113443/02-list-side-by-side.png"
+      },
+      "ms": 1810
+    },
+    {
+      "id": "03-grid",
+      "expected": "pass",
+      "reason": "design.png 由同一页同视口截图生成；纯色块整数布局，diff 与 ui-spec 探针应全部通过。",
+      "actual": "pass",
+      "correct": true,
+      "viewport": {
+        "width": 320,
+        "height": 240,
+        "dpr": 1
+      },
+      "diff": {
+        "score": 1,
+        "diffRatio": 0,
+        "mismatchPixels": 0,
+        "totalPixels": 76800,
+        "regions": 0,
+        "pass": true,
+        "threshold": 0.01,
+        "tolerance": 24
+      },
+      "probe": {
+        "mode": "spec",
+        "total": 12,
+        "passed": 12,
+        "failed": 0,
+        "selectorMisses": [],
+        "failedChecks": [],
+        "pass": true
+      },
+      "style": {
+        "score": 1,
+        "deltas": {
+          "paletteDistance": 0,
+          "luma": 0,
+          "sat": 0,
+          "edgeDensity": 0,
+          "fillRatio": 0
+        }
+      },
+      "artifacts": {
+        "design": "benchmarks/03-grid/design.png",
+        "shot": "output/benchmark/20261130-113443/03-grid-shot.png",
+        "diff": "output/benchmark/20261130-113443/03-grid-diff.png",
+        "sideBySide": "output/benchmark/20261130-113443/03-grid-side-by-side.png"
+      },
+      "ms": 1796
+    },
+    {
+      "id": "04-form",
+      "expected": "pass",
+      "reason": "design.png 由同一页同视口截图生成；纯色块整数布局，diff 与 ui-spec 探针应全部通过。",
+      "actual": "pass",
+      "correct": true,
+      "viewport": {
+        "width": 320,
+        "height": 240,
+        "dpr": 1
+      },
+      "diff": {
+        "score": 1,
+        "diffRatio": 0,
+        "mismatchPixels": 0,
+        "totalPixels": 76800,
+        "regions": 0,
+        "pass": true,
+        "threshold": 0.01,
+        "tolerance": 24
+      },
+      "probe": {
+        "mode": "spec",
+        "total": 17,
+        "passed": 17,
+        "failed": 0,
+        "selectorMisses": [],
+        "failedChecks": [],
+        "pass": true
+      },
+      "style": {
+        "score": 1,
+        "deltas": {
+          "paletteDistance": 0,
+          "luma": 0,
+          "sat": 0,
+          "edgeDensity": 0,
+          "fillRatio": 0
+        }
+      },
+      "artifacts": {
+        "design": "benchmarks/04-form/design.png",
+        "shot": "output/benchmark/20261130-113443/04-form-shot.png",
+        "diff": "output/benchmark/20261130-113443/04-form-diff.png",
+        "sideBySide": "output/benchmark/20261130-113443/04-form-side-by-side.png"
+      },
+      "ms": 1756
+    },
+    {
+      "id": "05-color-fail",
+      "expected": "fail",
+      "reason": "variant 把顶栏、Logo、卡片色条、面板与主按钮改成红色/黄色系，design 与契约仍是原版；diff 与探针都应判 fail。",
+      "actual": "fail",
+      "correct": true,
+      "viewport": {
+        "width": 320,
+        "height": 240,
+        "dpr": 1
+      },
+      "diff": {
+        "score": 0.7529,
+        "diffRatio": 0.2471,
+        "mismatchPixels": 18976,
+        "totalPixels": 76800,
+        "regions": 6,
+        "pass": false,
+        "threshold": 0.01,
+        "tolerance": 24
+      },
+      "probe": {
+        "mode": "spec",
+        "total": 17,
+        "passed": 12,
+        "failed": 5,
+        "selectorMisses": [],
+        "failedChecks": [
+          {
+            "selector": ".header",
+            "property": "backgroundColor",
+            "expected": "#0f172a",
+            "actual": "rgb(185, 28, 28)",
+            "severity": "high"
+          },
+          {
+            "selector": ".logo",
+            "property": "backgroundColor",
+            "expected": "#38bdf8",
+            "actual": "rgb(251, 191, 36)",
+            "severity": "high"
+          },
+          {
+            "selector": ".accent",
+            "property": "backgroundColor",
+            "expected": "#2563eb",
+            "actual": "rgb(249, 115, 22)",
+            "severity": "high"
+          },
+          {
+            "selector": ".panel",
+            "property": "backgroundColor",
+            "expected": "#f1f5f9",
+            "actual": "rgb(254, 242, 242)",
+            "severity": "medium"
+          },
+          {
+            "selector": ".chip",
+            "property": "backgroundColor",
+            "expected": "#2563eb",
+            "actual": "rgb(220, 38, 38)",
+            "severity": "high"
+          }
+        ],
+        "pass": false
+      },
+      "style": {
+        "score": 0.6367,
+        "deltas": {
+          "paletteDistance": 0.6012,
+          "luma": 0.0475,
+          "sat": 0.186,
+          "edgeDensity": 0,
+          "fillRatio": 0
+        }
+      },
+      "artifacts": {
+        "design": "benchmarks/05-color-fail/design.png",
+        "shot": "output/benchmark/20261130-113443/05-color-fail-shot.png",
+        "diff": "output/benchmark/20261130-113443/05-color-fail-diff.png",
+        "sideBySide": "output/benchmark/20261130-113443/05-color-fail-side-by-side.png"
+      },
+      "ms": 1748
+    },
+    {
+      "id": "06-layout-fail",
+      "expected": "fail",
+      "reason": "variant 加高工具栏（40→48）与行高（36→48）、放大行间距（8→12）并删除第 4 行（badge-idle 元素缺失），design 与契约仍是原版；diff 与探针都应判 fail。",
+      "actual": "fail",
+      "correct": true,
+      "viewport": {
+        "width": 320,
+        "height": 240,
+        "dpr": 1
+      },
+      "diff": {
+        "score": 0.8621,
+        "diffRatio": 0.1379,
+        "mismatchPixels": 10588,
+        "totalPixels": 76800,
+        "regions": 14,
+        "pass": false,
+        "threshold": 0.01,
+        "tolerance": 24
+      },
+      "probe": {
+        "mode": "spec",
+        "total": 22,
+        "passed": 20,
+        "failed": 2,
+        "selectorMisses": [
+          {
+            "selector": ".badge-idle",
+            "label": "空闲徽标（本夹具缺失）",
+            "invalid": false
+          }
+        ],
+        "failedChecks": [
+          {
+            "selector": ".toolbar",
+            "property": "height",
+            "expected": "40px",
+            "actual": "48px",
+            "severity": "high"
+          },
+          {
+            "selector": ".row",
+            "property": "height",
+            "expected": "36px",
+            "actual": "48px",
+            "severity": "high"
+          }
+        ],
+        "pass": false
+      },
+      "style": {
+        "score": 0.9712,
+        "deltas": {
+          "paletteDistance": 0.022,
+          "luma": 0.0017,
+          "sat": 0.0271,
+          "edgeDensity": 0.0392,
+          "fillRatio": 0.0857
+        }
+      },
+      "artifacts": {
+        "design": "benchmarks/06-layout-fail/design.png",
+        "shot": "output/benchmark/20261130-113443/06-layout-fail-shot.png",
+        "diff": "output/benchmark/20261130-113443/06-layout-fail-diff.png",
+        "sideBySide": "output/benchmark/20261130-113443/06-layout-fail-side-by-side.png"
+      },
+      "ms": 1749
+    }
+  ]
+}

@@ -16,7 +16,7 @@
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import jpeg from 'jpeg-js';
@@ -27,6 +27,13 @@ import { analyzeStyle, compareStyles } from '../lib/style.js';
 import { UiSpecError, compareElementStyles, readSpecSource, validateSpec } from '../lib/spec.js';
 import { DEFAULT_PROFILE, loadProfile, normalizeProfile } from '../lib/profile.js';
 import { buildReport } from '../lib/report.js';
+import {
+  compareBaseline,
+  discoverBaselineCompares,
+  listBaselines,
+  profileHashOf,
+  saveBaseline,
+} from '../lib/baseline.js';
 import { auditExpressionSource, buildAuditResult, buildSpecResult, runProbe } from '../lib/probe.js';
 import { capturePage, launchBrowser, withPage } from '../lib/browser.js';
 import { ensureDir, assertWorkspacePath, mergeMeta, profileSummary, readMeta, sha256File, writeJsonFile } from '../lib/paths.js';
@@ -84,6 +91,43 @@ function assertThrows(fn, pattern, message) {
     throw new Error(`${message}：错误信息不匹配 ${pattern}；实际：${error.message}`);
   }
   return error;
+}
+
+/**
+ * 轻量 XML 良构检查（不自带 XML 解析器）：标签配对、单一根元素、文本与属性里的 & 必须已转义。
+ * JUnit 是结构很浅的 XML，这个检查足够抓住「手写字符串漏转义/漏闭合」这类回归。
+ */
+function assertXmlWellFormed(xml, label) {
+  const source = String(xml);
+  assert(/^<\?xml\s[^>]*\?>/.test(source.trim()), `${label} 应以 XML 声明开头`);
+  const stack = [];
+  let roots = 0;
+  let lastIndex = 0;
+  const tagPattern = /<!--[\s\S]*?-->|<!\[CDATA\[[\s\S]*?\]\]>|<\?[\s\S]*?\?>|<\/?([A-Za-z_][\w:.-]*)(?:\s[^<>]*?)?\/?>/g;
+  let match;
+  const entityCheck = (text, where) => {
+    assert(!/&(?!(?:amp|lt|gt|quot|apos|#\d+|#x[0-9a-fA-F]+);)/.test(text), `${label} ${where}含未转义 &：${text.slice(0, 80)}`);
+  };
+  while ((match = tagPattern.exec(source)) !== null) {
+    entityCheck(source.slice(lastIndex, match.index), '文本');
+    lastIndex = tagPattern.lastIndex;
+    const raw = match[0];
+    if (raw.startsWith('<!--') || raw.startsWith('<![CDATA[') || raw.startsWith('<?')) continue;
+    entityCheck(raw, '标签/属性');
+    const name = match[1];
+    if (raw.startsWith('</')) {
+      const open = stack.pop();
+      assertEqual(open, name, `${label} 标签未闭合：</${name}> 对 <${open}>`);
+    } else if (!/\/>$/.test(raw)) {
+      if (stack.length === 0) roots += 1;
+      stack.push(name);
+    } else if (stack.length === 0) {
+      roots += 1;
+    }
+  }
+  entityCheck(source.slice(lastIndex), '尾部文本');
+  assertEqual(stack.length, 0, `${label} 有未闭合标签：${stack.join(', ')}`);
+  assertEqual(roots, 1, `${label} 应只有一个根元素，实际 ${roots}`);
 }
 
 async function test(name, fn) {
@@ -2405,6 +2449,147 @@ async function coreSuite() {
     assert(html.includes('字体依赖系统字体栈') || markdown.includes('字体依赖系统字体栈'), '夹具声明应展开已知问题内容');
   });
 
+  await test('ui_report formats：可追加 SARIF 2.1.0 与 JUnit XML，默认不生成新文件', () => {
+    // 默认行为：不传 formats 时不能多出 report.sarif.json / report.junit.xml，返回也不带路径。
+    const defaultOut = join(baseDir, 'report-formats-default');
+    const defaults = buildReport({ run: reportRun, cwd: baseDir, profile: profileSummary(demoProfile), locale: 'zh', out: defaultOut });
+    assertEqual(defaults.formats.join(','), 'markdown,html', '默认 formats 应为 markdown,html');
+    assert(!existsSync(join(defaultOut, 'report.sarif.json')), '默认不应生成 report.sarif.json');
+    assert(!existsSync(join(defaultOut, 'report.junit.xml')), '默认不应生成 report.junit.xml');
+    assertEqual(defaults.sarifPath, undefined, '默认返回不应带 sarifPath');
+    assertEqual(defaults.junitPath, undefined, '默认返回不应带 junitPath');
+    assert(existsSync(defaults.markdownPath) && existsSync(defaults.htmlPath), '默认仍应生成 report.md / report.html');
+
+    const outDir = join(baseDir, 'report-formats-ci');
+    const report = buildReport({
+      run: reportRun,
+      cwd: baseDir,
+      profile: profileSummary(demoProfile),
+      locale: 'zh',
+      out: outDir,
+      formats: ['sarif', 'junit'],
+    });
+    assertEqual(report.formats.join(','), 'sarif,junit', 'formats 应回显请求的追加格式');
+    assert(existsSync(join(outDir, 'report.md')), '追加格式不应移除既有 report.md');
+    assert(existsSync(join(outDir, 'report.html')), '追加格式不应移除既有 report.html');
+    assertEqual(basename(report.sarifPath), 'report.sarif.json', 'SARIF 文件名');
+    assertEqual(basename(report.junitPath), 'report.junit.xml', 'JUnit 文件名');
+    const meta = readMeta(reportRun);
+    assertEqual(meta.artifacts.reportSarif, 'report.sarif.json', 'meta.artifacts.reportSarif');
+    assertEqual(meta.artifacts.reportJunit, 'report.junit.xml', 'meta.artifacts.reportJunit');
+
+    // SARIF：JSON 可解析、2.1.0 结构、每条问题一个 result、level 与 location 可用。
+    const sarifRaw = readFileSync(report.sarifPath, 'utf8');
+    const sarif = JSON.parse(sarifRaw);
+    assertEqual(sarif.version, '2.1.0', 'SARIF 版本');
+    assert(Array.isArray(sarif.runs) && sarif.runs.length === 1, 'SARIF 应有单个 run');
+    const sarifRun = sarif.runs[0];
+    assertEqual(sarifRun.tool.driver.name, 'dsh-ui-restore', 'SARIF driver 名');
+    assertEqual(typeof sarifRun.tool.driver.semanticVersion, 'string', 'SARIF 应带 semanticVersion');
+    assert(Array.isArray(sarifRun.results), 'SARIF results 应为数组');
+    assertEqual(sarifRun.results.length, 2, '应导出 1 条失败属性 + 1 条 selectorMiss');
+    assertEqual(sarifRun.results.filter((result) => result.ruleId === 'ui-restore/probe-check').length, 1, 'probe 失败项一条 result');
+    assertEqual(sarifRun.results.filter((result) => result.ruleId === 'ui-restore/selector-miss').length, 1, 'selectorMiss 一条 result');
+    for (const result of sarifRun.results) {
+      assert(['error', 'warning'].includes(result.level), `SARIF level 应为 error/warning，实际 ${result.level}`);
+      assert(typeof result.message?.text === 'string' && result.message.text !== '', 'SARIF result 应有 message.text');
+      const uri = result.locations?.[0]?.physicalLocation?.artifactLocation?.uri;
+      assert(typeof uri === 'string' && uri !== '', 'SARIF result 应给 artifactLocation.uri');
+      assert(typeof result.ruleIndex === 'number', 'SARIF result 应带 ruleIndex');
+      assertEqual(sarifRun.tool.driver.rules[result.ruleIndex].id, result.ruleId, 'ruleIndex 应指向对应规则');
+    }
+    assertEqual(sarifRun.results.find((result) => result.ruleId === 'ui-restore/probe-check').level, 'error', 'high 失败项应为 error');
+    assert(sarifRun.results.some((result) => result.message.text.includes('.btn-primary')), 'SARIF message 应带选择器');
+    assert(!/<script/i.test(sarifRaw), 'SARIF 不应包含 <script>');
+    assert(!/https?:\/\//.test(sarifRaw), '离线 SARIF 不应包含 http(s) 外链');
+    assert(!sarifRaw.includes('$schema'), '离线 SARIF 不应写 $schema 外链');
+
+    // JUnit：XML 良构、可解析、suite 名带 run id、每个检查项一个 testcase、失败给 failure。
+    const junitRaw = readFileSync(report.junitPath, 'utf8');
+    assertXmlWellFormed(junitRaw, 'JUnit XML');
+    assert(junitRaw.includes('name="dsh-ui-restore run-report"'), 'JUnit suite 名应带 run id');
+    assert(/<testsuites name="dsh-ui-restore" tests="4"/.test(junitRaw), 'JUnit 应有 4 个 testcase（2 probe + 1 miss + 1 diff）');
+    const expectedFailures = 2 + (report.summary.pass === false ? 1 : 0);
+    assert(junitRaw.includes(`failures="${expectedFailures}"`), `JUnit failures 应为 ${expectedFailures}`);
+    assert(junitRaw.includes('classname="ui-restore.probe"'), 'JUnit 应有 probe testcase');
+    assert(junitRaw.includes('classname="ui-restore.diff"'), 'JUnit 应有 diff testcase');
+    assert(junitRaw.includes('<failure message="'), 'JUnit 失败项应带 failure message');
+    assert(junitRaw.includes('selector miss · .missing'), 'JUnit 应覆盖 selectorMiss');
+    assert(!/<script/i.test(junitRaw), 'JUnit 不应包含 <script>');
+    assert(!/\$schema|https?:\/\//.test(junitRaw), 'JUnit 不应引用外部资源');
+
+    // 无问题：SARIF 空 results，且不凭空造规则。
+    const cleanRun = join(baseDir, 'run-report-clean');
+    ensureDir(cleanRun);
+    writePng(join(cleanRun, 'shot.png'), pngBytes(designFile));
+    writeJsonFile(join(cleanRun, 'probe.json'), {
+      tool: 'dsh-ui-restore',
+      version: '0.1.0',
+      mode: 'spec',
+      url: 'file:///clean/index.html',
+      checks: [
+        { selector: '.ok', label: '通过项', property: 'color', expected: 'rgb(0, 0, 0)', actual: 'rgb(0, 0, 0)', delta: 0, deltaText: '', severity: 'pass', pass: true },
+      ],
+      selectorMisses: [],
+      summary: { total: 1, passed: 1, failed: 0, high: 0, medium: 0, low: 0, selectorMisses: 0 },
+    });
+    const clean = buildReport({ run: cleanRun, cwd: baseDir, out: join(baseDir, 'report-formats-clean'), formats: ['sarif'] });
+    const cleanSarif = JSON.parse(readFileSync(clean.sarifPath, 'utf8'));
+    assertEqual(cleanSarif.runs[0].results.length, 0, '无问题时 SARIF results 应为空');
+    assertEqual(cleanSarif.runs[0].tool.driver.rules.length, 0, '无问题时不应有规则定义');
+    assert(!existsSync(join(baseDir, 'report-formats-clean', 'report.junit.xml')), '只请求 sarif 时不应生成 JUnit');
+
+    // XML 转义：expected / actual / URL 里的 < > & " ' 都必须转义后仍然是良构 XML。
+    const escapeRun = join(baseDir, 'run-report-escaping');
+    ensureDir(escapeRun);
+    writePng(join(escapeRun, 'shot.png'), pngBytes(designFile));
+    writeJsonFile(join(escapeRun, 'probe.json'), {
+      tool: 'dsh-ui-restore',
+      version: '0.1.0',
+      mode: 'spec',
+      url: 'file:///escape/index.html?a=<x>&b="y"',
+      checks: [
+        { selector: '.x', label: '<b>标签</b>', property: 'content', expected: '<16px & "x">', actual: "it's", delta: 0, deltaText: '', severity: 'high', pass: false },
+      ],
+      selectorMisses: [],
+      summary: { total: 1, passed: 0, failed: 1, high: 1, medium: 0, low: 0, selectorMisses: 0 },
+    });
+    const escaped = buildReport({ run: escapeRun, cwd: baseDir, out: join(baseDir, 'report-formats-escape'), formats: ['junit'] });
+    const escapedXml = readFileSync(escaped.junitPath, 'utf8');
+    assertXmlWellFormed(escapedXml, 'JUnit XML（特殊字符）');
+    assert(escapedXml.includes('&lt;16px &amp; &quot;x&quot;&gt;'), 'JUnit 应转义尖括号、& 与引号');
+    assert(escapedXml.includes('it&#39;s'), 'JUnit 应转义单引号');
+    assert(!escapedXml.includes('<16px'), 'JUnit 不应输出未转义的尖括号');
+    assert(!/<script/i.test(escapedXml), 'JUnit 特殊字符不应变成脚本');
+
+    // 非法 formats 直接报错，且不产出目录。
+    assertThrows(
+      () => buildReport({ run: reportRun, cwd: baseDir, out: join(baseDir, 'report-formats-invalid'), formats: ['html', 'pdf'] }),
+      /不支持的 formats 项/,
+      '非法 formats 应报错',
+    );
+    assert(!existsSync(join(baseDir, 'report-formats-invalid')), '非法 formats 不应产出报告目录');
+  });
+
+  await test('工具入口级：ui_report formats 透传并返回 sarifPath / junitPath', async () => {
+    const module = await getToolEntryHarness();
+    const definitions = new Map();
+    module.apply({ tools: { register: (definition) => definitions.set(definition.name, definition) } }, {}, {});
+    const exec = { agent: { session: { header: { cwd: baseDir } } } };
+    const outDir = join(baseDir, 'tool-entry-ci-formats');
+    const output = await definitions.get('ui_report').execute({ run: reportRun, out: outDir, formats: ['sarif', 'junit'] }, exec);
+    assertEqual(output.formats.join(','), 'sarif,junit', '工具入口应回显 formats');
+    assert(existsSync(output.sarifPath), '工具输出应带 sarifPath');
+    assert(existsSync(output.junitPath), '工具输出应带 junitPath');
+    assertEqual(JSON.parse(readFileSync(output.sarifPath, 'utf8')).version, '2.1.0', '工具入口 SARIF 版本');
+    assertXmlWellFormed(readFileSync(output.junitPath, 'utf8'), '工具入口 JUnit XML');
+    assert(existsSync(join(outDir, 'report.md')) && existsSync(join(outDir, 'report.html')), '既有 Markdown/HTML 仍应生成');
+
+    const defaults = await definitions.get('ui_report').execute({ run: reportRun, out: join(baseDir, 'tool-entry-formats-default') }, exec);
+    assertEqual(defaults.sarifPath, undefined, '未传 formats 时工具输出不应带 sarifPath');
+    assertEqual(defaults.junitPath, undefined, '未传 formats 时工具输出不应带 junitPath');
+  });
+
   await test('ui_report 无设计稿模式与显式产物路径模式都能生成', () => {
     const explicit = buildReport({
       cwd: baseDir,
@@ -2553,6 +2738,207 @@ async function coreSuite() {
     assert(!auditHtml.includes('风格指标'), '无 style 数据时 HTML 不应有风格指标段');
     assert(!auditMarkdown.includes('风格指标'), '无 style 数据时 Markdown 不应有风格指标段');
     assert(!auditHtml.includes('id="style"'), '无 style 数据时不应有 style 锚点');
+  });
+
+  await test('基线管理：save/list/compare 的哈希、pass/drift、历史归档与报告段落', () => {
+    const runDir = join(baseDir, 'baseline-run');
+    ensureDir(runDir);
+    const designPath = writePng(join(runDir, 'design.png'), makeDemoPng());
+    const shotPath = writePng(join(runDir, 'shot.png'), makeDemoPng());
+    const driftPath = writePng(join(runDir, 'shot-drift.png'), makeDemoPng({
+      rect: { x: 28, y: 24, w: 110, h: 70 },
+      color: [220, 38, 38, 255],
+    }));
+    const profile = { id: 'baseline-demo', label: 'Baseline demo', thresholds: { score: 0.99 } };
+    mergeMeta(runDir, {
+      viewport: { width: 200, height: 120, dpr: 1 },
+      profile,
+      thresholds: { score: 0.99, effective: { score: 0.99, tolerance: 16 } },
+    });
+
+    // save：哈希、视口、档案哈希、设计稿副本与备注都落进 meta.json。
+    const saved = saveBaseline({
+      cwd: baseDir,
+      run: runDir,
+      name: 'landing',
+      shot: shotPath,
+      design: designPath,
+      note: 'first accepted revision',
+    });
+    const savedMeta = JSON.parse(readFileSync(saved.metaPath, 'utf8'));
+    assertEqual(savedMeta.name, 'landing', 'meta.name');
+    assertEqual(savedMeta.shotSha256, sha256File(shotPath), 'meta.shotSha256 应等于截图哈希');
+    assertEqual(savedMeta.shot, 'shot.png', 'meta.shot 应指向基线截图');
+    assertEqual(savedMeta.viewport.width, 200, 'meta.viewport 应来自 run meta');
+    assertEqual(savedMeta.viewport.source, 'run.meta', 'meta.viewport.source');
+    assertEqual(savedMeta.profileHash, profileHashOf(profile), 'meta.profileHash 应等于档案规范化哈希');
+    assertEqual(savedMeta.profileId, 'baseline-demo', 'meta.profileId');
+    assertEqual(savedMeta.threshold, 0.99, '合格线应取自档案');
+    assertEqual(savedMeta.tolerance, 16, '像素容差应取自 run meta');
+    assertEqual(savedMeta.note, 'first accepted revision', 'meta.note');
+    assertEqual(savedMeta.design.path, 'design.png', '设计稿应复制进基线目录');
+    assertEqual(savedMeta.design.sha256, sha256File(designPath), '设计稿哈希');
+    assert(existsSync(join(saved.dir, 'design.png')), '基线目录应存在 design.png');
+
+    const initialList = listBaselines({ cwd: baseDir, run: runDir });
+    assertEqual(initialList.length, 1, '应有 1 个基线');
+    assertEqual(initialList[0].compareState, 'missing', '还没 compare 时状态为 missing');
+    assertEqual(initialList[0].score, null, '还没 compare 时不应有分数');
+
+    // compare：同图自比 → score 1 / pass；drift 图 → 低于合格线。
+    const same = compareBaseline({ cwd: baseDir, run: runDir, name: 'landing', shot: shotPath });
+    assertEqual(same.compare.score, 1, '同图自比 score 应为 1');
+    assertEqual(same.compare.pass, true, '同图自比应通过');
+    assertEqual(same.compare.baselineShotSha256, savedMeta.shotSha256, 'compare 应记录基线截图哈希');
+    assertEqual(same.compare.shotSha256, sha256File(shotPath), 'compare 应记录当前截图哈希');
+    assertEqual(same.compare.deltas.score, null, '首次 compare 的分数增量应为 null');
+    assertEqual(same.compare.deltas.viewport.width, 0, '同视口宽度增量应为 0');
+    assert(existsSync(same.heatmapPath), '应写差异热力图');
+    assert(existsSync(same.sideBySidePath), '应写左右对照图');
+    const afterSameList = listBaselines({ cwd: baseDir, run: runDir });
+    assertEqual(afterSameList[0].compareState, 'current', '同图 compare 后状态为 current');
+    assertEqual(afterSameList[0].score, 1, 'list 应带当前分数');
+    assertEqual(afterSameList[0].pass, true, 'list 应带 pass');
+
+    const drift = compareBaseline({ cwd: baseDir, run: runDir, name: 'landing', shot: driftPath });
+    assert(drift.compare.score < 0.99, `drift 图 score 应低于合格线，实际 ${drift.compare.score}`);
+    assertEqual(drift.compare.pass, false, 'drift 图应判定未通过');
+    assert(drift.compare.diffRatio > 0, 'drift 图差异率应大于 0');
+    assert(drift.compare.deltas.score < 0, 'drift 图相对上次的分数增量应为负');
+    assert(drift.compare.regions.length > 0, 'drift 图应定位到差异区域');
+    assertEqual(drift.compare.previous.score, 1, '应记录上一次 compare 的分数');
+
+    // 重新 save：旧文件进 history，不删除；旧 compare 变成 stale。
+    const resaved = saveBaseline({
+      cwd: baseDir,
+      run: runDir,
+      name: 'landing',
+      shot: driftPath,
+      design: designPath,
+      note: 'baseline updated after intentional redesign',
+    });
+    assert(resaved.historyDir && existsSync(resaved.historyDir), '重新 save 应生成 history 副本');
+    assert(resaved.archivedFiles.includes('shot.png'), 'history 应归档旧截图');
+    assert(resaved.archivedFiles.includes('meta.json'), 'history 应归档旧 meta');
+    assert(resaved.archivedFiles.includes('compare.json'), 'history 应归档旧 compare');
+    assertEqual(readFileSync(join(resaved.historyDir, 'shot.png')).equals(readFileSync(shotPath)), true, 'history 里的旧截图内容应保持不变');
+    const resavedMeta = JSON.parse(readFileSync(resaved.metaPath, 'utf8'));
+    assertEqual(resavedMeta.shotSha256, sha256File(driftPath), '重新 save 后 meta.shotSha256 应更新');
+    assertEqual(resavedMeta.history.length, 1, '重新 save 应追加一条 history 记录');
+    assertEqual(resavedMeta.note, 'baseline updated after intentional redesign', '重新 save 应更新备注');
+
+    const staleList = listBaselines({ cwd: baseDir, run: runDir });
+    assertEqual(staleList[0].compareState, 'stale', '基线更新后旧 compare 应标记 stale');
+    assertEqual(staleList[0].score, null, 'stale compare 不应把旧分数当当前分数');
+    const staleDiscovery = discoverBaselineCompares(runDir);
+    assertEqual(staleDiscovery.entries.length, 0, 'stale compare 不应进入报告');
+    assert(staleDiscovery.warnings.some((warning) => warning.includes('stale')), 'stale compare 应产生告警');
+
+    // 重新 compare 后报告出现「基线对比」段，Markdown 与 HTML 都有。
+    const fresh = compareBaseline({ cwd: baseDir, run: runDir, name: 'landing', shot: driftPath });
+    assertEqual(fresh.compare.score, 1, '更新基线后同图自比应为 1');
+    assertEqual(fresh.compare.deltas.score, null, '基线更新后的首次 compare 不计算跨基线增量');
+    const discovery = discoverBaselineCompares(runDir);
+    assertEqual(discovery.entries.length, 1, 'current compare 应被发现');
+    assertEqual(discovery.entries[0].name, 'landing', '发现项应带基线名');
+    assertEqual(discovery.entries[0].pass, true, '发现项应带 pass');
+
+    const report = buildReport({ run: runDir, cwd: baseDir, locale: 'zh' });
+    const html = readFileSync(report.htmlPath, 'utf8');
+    const markdown = readFileSync(report.markdownPath, 'utf8');
+    assertEqual(report.model.baselines.length, 1, '报告模型应带 baselines');
+    assert(html.includes('基线对比'), 'HTML 应有基线对比段');
+    assert(markdown.includes('基线对比'), 'Markdown 应有基线对比段');
+    assert(html.includes('id="baseline"'), 'HTML 应有 baseline 锚点');
+    assert(html.includes('landing'), 'HTML 应显示基线名');
+    assert(html.includes('100.00%') && html.includes('通过'), 'HTML 应显示分数与通过状态');
+    assert(markdown.includes('landing') && markdown.includes('100.00%') && markdown.includes('通过'), 'Markdown 应显示基线名、分数与状态');
+
+    // 英文报告不得混入中文兜底文案。
+    const english = buildReport({ run: runDir, cwd: baseDir, locale: 'en' });
+    const englishHtml = readFileSync(english.htmlPath, 'utf8');
+    const englishMarkdown = readFileSync(english.markdownPath, 'utf8');
+    const cjk = /[\u4e00-\u9fff]/;
+    assert(!cjk.test(englishHtml), `英文基线报告 HTML 不应含中文；首个：${englishHtml.match(cjk)?.[0] ?? ''}`);
+    assert(!cjk.test(englishMarkdown), `英文基线报告 Markdown 不应含中文；首个：${englishMarkdown.match(cjk)?.[0] ?? ''}`);
+    assert(englishHtml.includes('Baseline comparison'), '英文报告应使用 Baseline comparison');
+    assert(englishMarkdown.includes('Baseline comparison'), '英文 Markdown 应使用 Baseline comparison');
+
+    // 没有基线数据的 run：整段省略。
+    const plainRun = join(baseDir, 'baseline-absent-run');
+    ensureDir(plainRun);
+    writePng(join(plainRun, 'shot.png'), makeDemoPng());
+    const plain = buildReport({ run: plainRun, cwd: baseDir, locale: 'zh' });
+    const plainHtml = readFileSync(plain.htmlPath, 'utf8');
+    const plainMarkdown = readFileSync(plain.markdownPath, 'utf8');
+    assert(!plainHtml.includes('基线对比'), '无基线数据时 HTML 不应有基线对比段');
+    assert(!plainMarkdown.includes('基线对比'), '无基线数据时 Markdown 不应有基线对比段');
+    assert(!plainHtml.includes('id="baseline"'), '无基线数据时不应有 baseline 锚点');
+
+    // 工作区边界与基线名校验。
+    const outside = join(tmpdir(), `dsh-ui-restore-outside-${Date.now()}.png`);
+    assertThrows(
+      () => saveBaseline({ cwd: baseDir, run: runDir, name: 'outside', shot: outside }),
+      /超出工作区/,
+      '工作区外的截图应被拒绝',
+    );
+    assertThrows(
+      () => saveBaseline({ cwd: baseDir, run: join(tmpdir(), 'dsh-ui-restore-outside-run'), name: 'x', shot: shotPath }),
+      /超出工作区/,
+      '工作区外的 run 目录应被拒绝',
+    );
+    assertThrows(
+      () => saveBaseline({ cwd: baseDir, run: runDir, name: '../evil', shot: shotPath }),
+      /基线名不合法/,
+      '带路径分隔符的基线名应被拒绝',
+    );
+  });
+
+  await test('基线 stale 告警：中文报告用中文、英文报告用英文', () => {
+    const warningRun = join(baseDir, 'baseline-stale-warning-run');
+    ensureDir(warningRun);
+    writePng(join(warningRun, 'shot.png'), makeDemoPng());
+    const baselinePath = join(warningRun, 'baseline', 'landing');
+    ensureDir(baselinePath);
+    writeJsonFile(join(baselinePath, 'meta.json'), {
+      schemaVersion: 1,
+      name: 'landing',
+      createdAt: '2026-11-30T03:00:00.000Z',
+      shot: 'shot.png',
+      shotSha256: 'a'.repeat(64),
+      shotSize: { width: 200, height: 120 },
+      viewport: { width: 200, height: 120, dpr: 1, source: 'run.meta' },
+      threshold: 0.95,
+      note: '',
+    });
+    // baselineShotSha256 与当前 meta.shotSha256 不一致 → stale，报告应忽略 compare 并给出本地化告警。
+    writeJsonFile(join(baselinePath, 'compare.json'), {
+      schemaVersion: 1,
+      name: 'landing',
+      createdAt: '2026-11-30T03:01:00.000Z',
+      baselineShotSha256: 'b'.repeat(64),
+      score: 0.9,
+      pass: false,
+      threshold: 0.95,
+      diffRatio: 0.1,
+    });
+
+    const zhReport = buildReport({ run: warningRun, cwd: baseDir, locale: 'zh' });
+    const zhHtml = readFileSync(zhReport.htmlPath, 'utf8');
+    const zhMarkdown = readFileSync(zhReport.markdownPath, 'utf8');
+    assert(zhReport.model.warnings.some((warning) => warning.includes('已过期') && warning.includes('landing')), '中文报告的 stale 告警应为中文并带基线名');
+    assert(zhHtml.includes('已过期') && zhMarkdown.includes('已过期'), '中文 Markdown/HTML 应输出中文 stale 告警');
+    assert(!zhHtml.includes('is stale after the baseline') && !zhMarkdown.includes('is stale after the baseline'), '中文报告不应出现英文 stale 告警');
+    assert(zhReport.model.baselines.length === 0, 'stale compare 不应进入基线对比段');
+
+    const enReport = buildReport({ run: warningRun, cwd: baseDir, locale: 'en' });
+    const enHtml = readFileSync(enReport.htmlPath, 'utf8');
+    const enMarkdown = readFileSync(enReport.markdownPath, 'utf8');
+    assert(enReport.model.warnings.some((warning) => warning.includes('Baseline "landing"') && warning.includes('stale after the baseline')), '英文报告的 stale 告警应为英文');
+    assert(enHtml.includes('stale after the baseline') && enMarkdown.includes('stale after the baseline'), '英文 Markdown/HTML 应输出英文 stale 告警');
+    const cjk = /[\u4e00-\u9fff]/;
+    assert(!cjk.test(enHtml), `英文 stale 告警报告 HTML 不应含中文；首个：${enHtml.match(cjk)?.[0] ?? ''}`);
+    assert(!cjk.test(enMarkdown), `英文 stale 告警报告 Markdown 不应含中文；首个：${enMarkdown.match(cjk)?.[0] ?? ''}`);
   });
 
   await test('run 元数据：meta.json 记录产物、档案与分数历史', () => {
