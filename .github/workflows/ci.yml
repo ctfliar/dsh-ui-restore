@@ -16,10 +16,12 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # 纯逻辑质量门：lint、语法、知识库索引、核心自测 + c8 覆盖率阈值。
+  # 不需要浏览器，通常是失败时最先看的一个 job。
   check:
-    name: check + selftest
+    name: lint + check + coverage
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -28,34 +30,86 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 20
+          cache: npm
 
-      # npm ci 需要 package-lock.json；本仓库暂未提交 lockfile 时退回 npm install，
-      # 保证 CI 从第一天就能跑；提交 lockfile 后自动走 npm ci。
       - name: Install dependencies
-        run: |
-          if [ -f package-lock.json ]; then
-            npm ci
-          else
-            echo "::warning::未提交 package-lock.json，临时退回 npm install；提交 lockfile 后此步自动使用 npm ci。"
-            npm install --no-audit --no-fund
-          fi
+        run: npm ci
+
+      - name: Lint (oxlint, deny warnings)
+        run: npm run lint
 
       - name: Syntax check
         run: |
           npm run check
+          node --check lib/review.js
           node --check scripts/e2e.mjs
           node --check scripts/benchmark.mjs
+          node --check scripts/review-hash.mjs
+          node --check scripts/knowledge-index.mjs
 
       - name: Knowledge index check
         run: node scripts/knowledge-index.mjs --check
 
-      - name: Selftest (core, no browser)
-        run: node scripts/selftest.mjs
+      # coverage = c8 node scripts/selftest.mjs：跑完整核心 selftest，并校验 .c8rc.json
+      # 里的 lines/statements/branches/functions 阈值；selftest 断言失败同样会让本步非 0。
+      - name: Selftest + coverage (core, no browser)
+        run: npm run coverage
 
-  e2e:
-    name: golden e2e
+      - name: Upload coverage report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-report
+          path: coverage/
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # 真实浏览器自测：selftest.mjs --browser。
+  # Chromium 缓存在 ~/.cache/ms-playwright，key 用 playwright-core 版本；
+  # 缓存命中时仍执行 --with-deps 以补齐 Ubuntu 运行库。
+  browser:
+    name: browser selftest
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Resolve Playwright version
+        id: playwright
+        run: |
+          version="$(node -p "require('./node_modules/playwright-core/package.json').version")"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Playwright Chromium
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ runner.os }}-playwright-${{ steps.playwright.outputs.version }}
+          restore-keys: |
+            ${{ runner.os }}-playwright-
+
+      - name: Install Chromium (with system deps)
+        run: npx playwright-core install --with-deps chromium
+
+      - name: Browser selftest
+        run: npm run selftest:browser
+
+  # 黄金链路 + 小基准：真实浏览器、file:// 夹具、无外网。
+  # 依赖 check 通过后再跑，避免纯逻辑问题浪费浏览器时间。
+  e2e:
+    name: golden e2e + benchmark
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
     needs: check
     steps:
       - name: Checkout
@@ -65,15 +119,10 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 20
+          cache: npm
 
       - name: Install dependencies
-        run: |
-          if [ -f package-lock.json ]; then
-            npm ci
-          else
-            echo "::warning::未提交 package-lock.json，临时退回 npm install；提交 lockfile 后此步自动使用 npm ci。"
-            npm install --no-audit --no-fund
-          fi
+        run: npm ci
 
       - name: Install Chromium (with system deps)
         run: npx playwright-core install --with-deps chromium
@@ -83,9 +132,9 @@ jobs:
       - name: Golden E2E (file:// fixtures, real browser)
         run: node scripts/e2e.mjs
 
-      # 小基准：6 个自带 label 的静态夹具，一次 launch 顺序跑 capture → diff → probe，
+      # 小基准：12 个自带 label 的静态夹具，一次 launch 顺序跑 capture → diff → probe，
       # 统计 accuracy / 假通过 / 假失败 / 平均风格分 / 耗时；判定与 label 不一致时非 0 退出。
-      - name: Smoke benchmark (6 labeled fixtures)
+      - name: Smoke benchmark (12 labeled fixtures)
         run: node scripts/benchmark.mjs
 
       - name: Upload benchmark results

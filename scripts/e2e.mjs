@@ -226,7 +226,7 @@ async function main() {
   assertEqual(session.results.length, 4, 'session 应顺序执行 4 个任务');
   pass('withBrowserSession 一次 launch', `4 个任务 · channel=${channelLabel(session.channel)} · ${fmtMs(session.elapsedMs)}`);
 
-  const [desktop, desktopSelf, mobile, probeResult] = session.results.map((result) => result.value);
+  const [desktop, , mobile, probeResult] = session.results.map((result) => result.value);
 
   assertArtifact(artifacts.desktop, '桌面截图');
   assertArtifact(artifacts.desktopSelf, '桌面重复截图');

@@ -5,6 +5,45 @@
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-01
+
+### Added
+
+- **设计评审门代码化**：新增 `lib/review.js`（`designPackageHash`：相对路径排序 + 长度 + 字节 SHA-256，
+  排除顶层 `review/`，不跟随符号链接/越界）与 `scripts/review-hash.mjs`；`ui_report` 发现
+  `<run>/review/design-review.json` 时校验 `verdict` / `designHash` / `reviewer`，报告新增「设计评审」段，
+  哈希不匹配或缺失时标 invalid 并进 warnings；**不改变 pass 语义**，只防伪造/过期。
+- **基准扩面**：`benchmarks/` 6 → **12 页**（7 pass / 5 fail），新增导航/表格/弹窗表单，以及间距漂移、
+  元素缺失、配色漂移三类失败；accuracy **12/12**、false-pass 0、false-fail 0、平均风格分 0.9331、约 25s；
+  `scripts/benchmark.mjs` 自动发现且 `MIN_FIXTURES=12`。
+- **质量门**：`oxlint --deny-warnings`（0 warning）与 `c8` 覆盖率（行/语句 **83.19%**、分支 **61.23%**、
+  函数 **91.09%**；阈值 lines/statements 75、branches 55、functions 80）；`npm run check` 覆盖
+  `lib/review.js` 与 `scripts/review-hash.mjs`。
+- **CI 三 job**：`check`（lint + 语法 + 知识库索引 + c8 覆盖率）、`browser`（Playwright 缓存 +
+  `selftest:browser`）、`e2e`（golden e2e + 12 页 benchmark）；新增 tag 触发的 `release.yml`：
+  `npm publish --provenance`，幂等守卫——已发布（200）跳过、仅 E404 视为未发布、其他 npm view 失败
+  按「无法确认」跳过、无 `NPM_TOKEN` warning 跳过，均不红。
+
+### Changed
+
+- USAGE / SKILL / 验收者预设同步「评审先 review-hash、再写 designHash」「几何/截图分工」；
+  `docs/release.md` 与 `docs/e2e.md` 写明本地发布后推 tag 的幂等行为。
+
+### Fixed
+
+- `npm run check` 补 review 相关文件；`docs/e2e.md` 发布顺序描述与 workflow 对齐；
+  release workflow 对非 404 的 npm view 失败不再误判为未发布。
+
+### Known
+
+- 设计评审门能验证「评审对象未被替换」，不能证明「评审判断正确」；symlink 分支在 Windows 本地跳过（CI Linux 覆盖）。
+- benchmark 仍为 12 页合成夹具的 smoke 级；单体拆分（report/index/selftest）与基线 flaky/审批留到 0.9.0。
+
+### Tests
+
+- `lint` 0；`coverage` 83.19/61.23/91.09；`check` 通过；`selftest` 69 PASS；`selftest:browser` 77 PASS；
+  `e2e` 10 PASS；benchmark 12/12；KB `--check` 一致。
+
 ## [0.7.0] - 2026-12-01
 
 ### Added

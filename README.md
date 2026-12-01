@@ -1,10 +1,12 @@
 # dsh-ui-restore
 
+[![CI](https://github.com/ctfliar/dsh-ui-restore/actions/workflows/ci.yml/badge.svg)](https://github.com/ctfliar/dsh-ui-restore/actions/workflows/ci.yml)
+
 把「前端 UI 还原」做成 DeepSeek Harness 里的可复用多智能体闭环：一个 agent 按设计源实现页面，
 另一个 agent 用截图 + 像素差异 + 样式/几何探针做量化验收，产出一份能交给人的报告。支持 **Paper 直读 /
 设计图 / 线上参考页 / 无素材 / 设计模式（无参考自主设计）** 五种设计源，适用于本仓库所有前端页面。
 
-- 文档导航：[安装](docs/INSTALL.md) · [使用](docs/USAGE.md) · [插件详情](docs/DETAIL.md) · [Paper MCP](docs/paper-mcp.md) · [设计源](docs/design-sources.md) · [知识库](docs/knowledge/README.md) · [E2E/CI](docs/e2e.md) · [小基准](docs/benchmark.md)
+- 文档导航：[安装](docs/INSTALL.md) · [使用](docs/USAGE.md) · [插件详情](docs/DETAIL.md) · [Paper MCP](docs/paper-mcp.md) · [设计源](docs/design-sources.md) · [知识库](docs/knowledge/README.md) · [E2E/CI](docs/e2e.md) · [小基准](docs/benchmark.md) · [发布](docs/release.md)
 - 包内技能：`skills/ui-restore/SKILL.md`（安装后自动注册，无需手工拷贝）
 
 ## 能力表
@@ -101,10 +103,12 @@ plugin_manager { "action": "install_bundle", "target": "<包目录绝对路径>"
 ## 自测
 
 ```bash
+npm run lint                         # oxlint（deny warnings）
+npm run coverage                     # c8 + 核心 selftest，并校验 .c8rc.json 覆盖率阈值
 node scripts/selftest.mjs            # 核心集（无需浏览器）
 node scripts/selftest.mjs --browser  # 追加真实浏览器链路
 node scripts/e2e.mjs                 # 黄金 E2E：file:// 夹具 + 一次 launch 多视口 + 报告硬约束
-node scripts/benchmark.mjs           # 小基准：6 页已知答案，输出 accuracy / 假通过 / 假失败 / 耗时
+node scripts/benchmark.mjs           # 小基准：12 页已知答案，输出 accuracy / 假通过 / 假失败 / 耗时
 node scripts/paper-to-ui-spec.mjs --file <fileId> --artboard <nodeId> --dry-run  # Paper 脚本 dry-run
 ```
 
@@ -112,11 +116,26 @@ node scripts/paper-to-ui-spec.mjs --file <fileId> --artboard <nodeId> --dry-run 
 离线夹具；新增的 Paper 直读脚本用 `examples/paper/` 下的脱敏样本单测，不需要网络。
 黄金 E2E 需要本机有 Chromium / Chrome / Edge 任一，跑法与 CI 说明见 **[docs/e2e.md](docs/e2e.md)**。
 
-小基准是 **smoke benchmark（不是行业基准）**：`benchmarks/` 下 6 个静态夹具（4 个应 pass、2 个应 fail）
-在 CI 的 e2e 之后跑同一条命令，量化「验得准不准」。当前结果 **6/6（accuracy 100%）、假通过 0、假失败 0**，
-逐页数据见 [`benchmarks/results.md`](benchmarks/results.md)，用法与夹具维护见 **[docs/benchmark.md](docs/benchmark.md)**。
-0.7.0 起 benchmark 另做同页 style on/off 对照：`pass` / `score` 完全一致，两边准确率均 6/6；
-`style: false` 单机合计省约 37%，省掉的只是风格分析，**不省截图与像素 diff**。
+小基准是 **smoke benchmark（不是行业基准）**：`benchmarks/` 下 12 个静态夹具（7 个应 pass、5 个应 fail）
+在 CI 的 e2e 之后跑同一条命令，量化「验得准不准」。0.8.0 把夹具从 6 页扩到 12 页，新增导航 / 空态 /
+表格 / 弹窗 / 表单校验态，fail 页覆盖配色漂移、间距漂移、元素缺失/列错位三类缺陷。当前结果
+**12/12（accuracy 100%）、假通过 0、假失败 0**，逐页数据见 [`benchmarks/results.md`](benchmarks/results.md)，
+用法与夹具维护见 **[docs/benchmark.md](docs/benchmark.md)**。
+0.7.0 起 benchmark 另做同页 style on/off 对照：`pass` / `score` 完全一致，两边准确率均 12/12；
+`style: false` 单机合计省约 39%，省掉的只是风格分析，**不省截图与像素 diff**。
+
+## CI
+
+GitHub Actions 工作流 [`.github/workflows/ci.yml`](.github/workflows/ci.yml) 分三个 job：
+
+| job | 内容 |
+| --- | --- |
+| `check` | `npm ci` → `npm run lint` → 语法检查 / 知识库索引 → `npm run coverage`（核心 selftest + 覆盖率阈值） |
+| `browser` | 按 `playwright-core` 版本缓存 Chromium → `npm run selftest:browser` |
+| `e2e` | 安装 Chromium → 黄金 E2E → 12 页小基准；无论成败上传 `output/e2e` 与基准结果 |
+
+`e2e` 依赖 `check` 通过后才会跑。tag `v*` 触发的 npm 发布（provenance）见
+**[docs/release.md](docs/release.md)**；测试分层与 CI 排错见 **[docs/e2e.md](docs/e2e.md)**。
 
 ## 基线管理
 
@@ -168,9 +187,9 @@ dsh-ui-restore/
   schemas/                ui-spec JSON Schema
   profiles/               内置示例档案 + _schema.md
   skills/ui-restore/      闭环操作手册（安装后自动注册）
-  docs/                   INSTALL / USAGE / DETAIL / paper-mcp / design-sources / teams-integration / e2e / benchmark / knowledge
+  docs/                   INSTALL / USAGE / DETAIL / paper-mcp / design-sources / teams-integration / e2e / benchmark / release / knowledge
   examples/               static-demo 夹具 + paper 脱敏样本
-  benchmarks/             小基准夹具（6 页：4 pass / 2 fail，各含 page.html / design.png / ui-spec.json / label.json）
+  benchmarks/             小基准夹具（12 页：7 pass / 5 fail，各含 page.html / design.png / ui-spec.json / label.json）
   scripts/                selftest / e2e / benchmark / release / paper-to-ui-spec / baseline
   locale/                 报告文案 zh / en
 ```
@@ -187,16 +206,13 @@ dsh-ui-restore/
   `./cordis.patch.yml`、`./schemas/ui-spec.schema.json`、`./locale/*.json` 与 `./icon`（插件面板图标）。
 - **兼容性声明**：`engines.dsh` 与 `engines.node` 是安装期硬门槛；提高下限属于不兼容变更。
   维护规则见上文「兼容性」。
-- **发布流程**（本地 git + npm，不 push 远端）：
-
-  ```bash
-  npm login
-  npm run release:dry     # 默认 dry-run：工作区 / 版本 / npm 登录态 / 将执行的命令
-  npm run release:patch   # 或 release:minor；bump + npm publish --tag latest
-  ```
-
-  `scripts/release.mjs` 在 `--apply` 前会拒绝：脏工作区、目标版本未变、engines 与当前运行时冲突、
-  npm 未登录；不会 push 任何 git 远端。
+- **发布流程**：
+  - **正式发布（推荐）**：push `v*` tag 触发 [`.github/workflows/release.yml`](.github/workflows/release.yml)，
+    校验 tag 与 `package.json` 版本一致、跑 lint/selftest、`npm pack --dry-run` 后
+    `npm publish --provenance --access public`。`NPM_TOKEN` 配置、重试与排错见
+    **[docs/release.md](docs/release.md)**。
+  - **本地预检 / 应急**：`npm run release:dry` 只预检；`release:patch` / `release:minor` 在本地
+    bump + `npm publish`（不带 provenance），不 push 任何 git 远端。同一版本不要和 CI 发布重复。
 - **预设变更**：预设行 id（`preset-ui-restore*`）一旦发布就当作公开 id；改名会打断已选该预设的会话。
 - **报告契约**：`report.md` / `report.html` 的章节与 `diff.json` / `probe.json` 的字段是下游可依赖的
   稳定面，新增字段可以，删除/改名要按不兼容变更处理。

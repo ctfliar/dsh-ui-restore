@@ -536,7 +536,7 @@ export function normalizeStyleValue(property, value) {
     const text = value.trim();
     if (text === '' || CSS_EXPRESSION_PATTERN.test(text)) return undefined;
     if (!COLOR_LITERAL_PATTERN.test(text)) return undefined;
-    return /^#/i.test(text) ? text.toLowerCase() : text;
+    return text.startsWith('#') ? text.toLowerCase() : text;
   }
 
   if (rule.kind === 'keyword') {

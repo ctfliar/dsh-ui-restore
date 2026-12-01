@@ -127,14 +127,23 @@ PASS  产物清单（9 个文件全部存在）
 
 | job | 内容 |
 | --- | --- |
-| `check` | `npm ci`（见下方 lockfile 说明）→ `npm run check` + `node --check scripts/e2e.mjs` → `node scripts/selftest.mjs`（核心集，无浏览器） |
-| `e2e` | `npm ci` → `npx playwright-core install --with-deps chromium` → `node scripts/e2e.mjs` → 无论成败上传 `output/e2e` 为 `e2e-artifacts`（保留 7 天） |
+| `check` | `npm ci` → `npm run lint` → `npm run check` + 语法检查 → 知识库索引 → `npm run coverage`（核心 selftest + c8 覆盖率阈值） |
+| `browser` | `npm ci` → 按 `playwright-core` 版本缓存 `~/.cache/ms-playwright` → `npx playwright-core install --with-deps chromium` → `npm run selftest:browser` |
+| `e2e` | `npm ci` → 安装 Chromium → `node scripts/e2e.mjs` → `node scripts/benchmark.mjs`；无论成败上传 `output/e2e`、`output/benchmark` 与基准结果 |
 
-`e2e` 依赖 `check` 通过后才会跑，失败时先看 `check` 的报错更省时间。
+`e2e` 依赖 `check` 通过后才会跑，失败时先看 `check` 的报错更省时间。`browser` 与 `check` 并行；
+Chromium 缓存命中时不再重复下载，但 `--with-deps` 仍会补齐 Ubuntu 运行库。
 
-> **lockfile 说明**：`npm ci` 要求仓库里有 `package-lock.json`。工作流写成「有 lockfile 走
-> `npm ci`，否则打印 warning 并退回 `npm install --no-audit --no-fund`」：仓库提供 lockfile
-> （当前已生成）时自动走 `npm ci`，不会因为 lockfile 尚未提交而让 CI 直接失败。
+> **lockfile 说明**：`npm ci` 要求仓库里有 `package-lock.json`。本仓库已提交 lockfile，三个 job
+> 统一使用 `npm ci`，不再退回 `npm install`。
+
+tag `v*` 触发的 npm 发布工作流（lint / selftest → tag 与版本校验 → 检查 npm 是否已有该版本 →
+`npm publish --provenance`）见 **[release.md](release.md)**。
+
+发布顺序（与工作流实际行为一致）：本地 `scripts/release.mjs` 已发布后再推 tag 是**安全的**——
+工作流检测到该版本已存在，输出「已发布，跳过」并以成功结束（幂等）；未配置 `NPM_TOKEN` 时只输出
+warning 并跳过发布；`npm view` 遇到网络/鉴权等非 404 错误时也会按「无法确认」跳过，不会误发布。
+以上跳过路径都不会让 workflow 变红。具体见 [release.md](release.md)。
 
 CI 上浏览器选择：先 `npx playwright-core install --with-deps chromium` 安装 Playwright
 Chromium（命中 `channel=chromium`）；GitHub 的 `ubuntu-latest` 通常也预装 Google Chrome，

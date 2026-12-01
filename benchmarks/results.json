@@ -1,9 +1,9 @@
 {
   "tool": "dsh-ui-restore",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "kind": "smoke-benchmark",
-  "positioning": "这是 smoke benchmark（冒烟级小基准），不是行业基准：夹具只有 6 个、页面刻意简化，只验证验收闭环在已知答案上判得准不准，不代表真实项目的视觉验收覆盖率。",
-  "generatedAt": "2026-12-01T09:05:56.101Z",
+  "positioning": "这是 smoke benchmark（冒烟级小基准），不是行业基准：夹具 12 个、页面刻意简化，只验证验收闭环在已知答案上判得准不准，不代表真实项目的视觉验收覆盖率。",
+  "generatedAt": "2026-12-01T13:27:05.070Z",
   "environment": {
     "node": "v24.18.0",
     "platform": "win32 x64",
@@ -17,37 +17,37 @@
     "locale": "zh"
   },
   "summary": {
-    "fixtures": 6,
+    "fixtures": 12,
     "expected": {
-      "pass": 4,
-      "fail": 2
+      "pass": 7,
+      "fail": 5
     },
     "actual": {
-      "pass": 4,
-      "fail": 2
+      "pass": 7,
+      "fail": 5
     },
-    "correct": 6,
+    "correct": 12,
     "accuracy": 1,
-    "accuracyText": "6/6（100.0%）",
+    "accuracyText": "12/12（100.0%）",
     "falsePass": 0,
     "falseFail": 0,
-    "diffPass": 4,
-    "probePass": 4,
-    "avgStyleScore": 0.9347,
+    "diffPass": 7,
+    "probePass": 7,
+    "avgStyleScore": 0.9331,
     "avgStyleScorePass": 1,
-    "avgStyleScoreFail": 0.8039,
+    "avgStyleScoreFail": 0.8394,
     "styleToggle": {
       "repeats": 3,
-      "onMs": 251.3,
-      "offMs": 137.8,
-      "styleMs": 124.89,
-      "savingsMs": 113.5,
-      "savingsText": "45.2%",
-      "styleShare": 0.497,
+      "onMs": 439.82,
+      "offMs": 245.89,
+      "styleMs": 219.29,
+      "savingsMs": 193.93,
+      "savingsText": "44.1%",
+      "styleShare": 0.4986,
       "passEqual": true,
       "scoreEqual": true,
-      "accuracyOn": "6/6（100.0%）",
-      "accuracyOff": "6/6（100.0%）",
+      "accuracyOn": "12/12（100.0%）",
+      "accuracyOff": "12/12（100.0%）",
       "falsePassOn": 0,
       "falsePassOff": 0,
       "falseFailOn": 0,
@@ -55,8 +55,8 @@
       "accuracyUnchanged": true,
       "note": "单机一次运行估算（同一进程内重复取中位数），不是统计基准；数字随机器负载波动，只用于证明 style=false 确实省时且不改变 pass/score/准确率。"
     },
-    "elapsedMs": 13211,
-    "sessionMs": 11660,
+    "elapsedMs": 24739,
+    "sessionMs": 22200,
     "channel": "msedge",
     "launchCount": 1
   },
@@ -103,9 +103,9 @@
       },
       "styleToggle": {
         "repeats": 3,
-        "onMs": 58.48,
-        "offMs": 32.29,
-        "styleMs": 38.05,
+        "onMs": 51.28,
+        "offMs": 39.78,
+        "styleMs": 31.35,
         "passOn": true,
         "passOff": true,
         "scoreOn": 1,
@@ -115,11 +115,11 @@
       },
       "artifacts": {
         "design": "benchmarks/01-dashboard/design.png",
-        "shot": "output/benchmark/20261201-170542/01-dashboard-shot.png",
-        "diff": "output/benchmark/20261201-170542/01-dashboard-diff.png",
-        "sideBySide": "output/benchmark/20261201-170542/01-dashboard-side-by-side.png"
+        "shot": "output/benchmark/20261201-212640/01-dashboard-shot.png",
+        "diff": "output/benchmark/20261201-212640/01-dashboard-diff.png",
+        "sideBySide": "output/benchmark/20261201-212640/01-dashboard-side-by-side.png"
       },
-      "ms": 1931
+      "ms": 1977
     },
     {
       "id": "02-list",
@@ -163,9 +163,9 @@
       },
       "styleToggle": {
         "repeats": 3,
-        "onMs": 34.1,
-        "offMs": 22.26,
-        "styleMs": 16.8,
+        "onMs": 41.52,
+        "offMs": 15.86,
+        "styleMs": 24.13,
         "passOn": true,
         "passOff": true,
         "scoreOn": 1,
@@ -175,11 +175,11 @@
       },
       "artifacts": {
         "design": "benchmarks/02-list/design.png",
-        "shot": "output/benchmark/20261201-170542/02-list-shot.png",
-        "diff": "output/benchmark/20261201-170542/02-list-diff.png",
-        "sideBySide": "output/benchmark/20261201-170542/02-list-side-by-side.png"
+        "shot": "output/benchmark/20261201-212640/02-list-shot.png",
+        "diff": "output/benchmark/20261201-212640/02-list-diff.png",
+        "sideBySide": "output/benchmark/20261201-212640/02-list-side-by-side.png"
       },
-      "ms": 1833
+      "ms": 1806
     },
     {
       "id": "03-grid",
@@ -223,9 +223,9 @@
       },
       "styleToggle": {
         "repeats": 3,
-        "onMs": 43.77,
-        "offMs": 15.81,
-        "styleMs": 26.85,
+        "onMs": 42.84,
+        "offMs": 17.19,
+        "styleMs": 26.84,
         "passOn": true,
         "passOff": true,
         "scoreOn": 1,
@@ -235,11 +235,11 @@
       },
       "artifacts": {
         "design": "benchmarks/03-grid/design.png",
-        "shot": "output/benchmark/20261201-170542/03-grid-shot.png",
-        "diff": "output/benchmark/20261201-170542/03-grid-diff.png",
-        "sideBySide": "output/benchmark/20261201-170542/03-grid-side-by-side.png"
+        "shot": "output/benchmark/20261201-212640/03-grid-shot.png",
+        "diff": "output/benchmark/20261201-212640/03-grid-diff.png",
+        "sideBySide": "output/benchmark/20261201-212640/03-grid-side-by-side.png"
       },
-      "ms": 1764
+      "ms": 1806
     },
     {
       "id": "04-form",
@@ -283,9 +283,9 @@
       },
       "styleToggle": {
         "repeats": 3,
-        "onMs": 29.91,
-        "offMs": 20.75,
-        "styleMs": 13.28,
+        "onMs": 35.22,
+        "offMs": 19.14,
+        "styleMs": 18.58,
         "passOn": true,
         "passOff": true,
         "scoreOn": 1,
@@ -295,11 +295,11 @@
       },
       "artifacts": {
         "design": "benchmarks/04-form/design.png",
-        "shot": "output/benchmark/20261201-170542/04-form-shot.png",
-        "diff": "output/benchmark/20261201-170542/04-form-diff.png",
-        "sideBySide": "output/benchmark/20261201-170542/04-form-side-by-side.png"
+        "shot": "output/benchmark/20261201-212640/04-form-shot.png",
+        "diff": "output/benchmark/20261201-212640/04-form-diff.png",
+        "sideBySide": "output/benchmark/20261201-212640/04-form-side-by-side.png"
       },
-      "ms": 1840
+      "ms": 1770
     },
     {
       "id": "05-color-fail",
@@ -379,9 +379,9 @@
       },
       "styleToggle": {
         "repeats": 3,
-        "onMs": 48.35,
-        "offMs": 22.84,
-        "styleMs": 13.07,
+        "onMs": 43.32,
+        "offMs": 22.07,
+        "styleMs": 15.7,
         "passOn": false,
         "passOff": false,
         "scoreOn": 0.7529,
@@ -391,11 +391,11 @@
       },
       "artifacts": {
         "design": "benchmarks/05-color-fail/design.png",
-        "shot": "output/benchmark/20261201-170542/05-color-fail-shot.png",
-        "diff": "output/benchmark/20261201-170542/05-color-fail-diff.png",
-        "sideBySide": "output/benchmark/20261201-170542/05-color-fail-side-by-side.png"
+        "shot": "output/benchmark/20261201-212640/05-color-fail-shot.png",
+        "diff": "output/benchmark/20261201-212640/05-color-fail-diff.png",
+        "sideBySide": "output/benchmark/20261201-212640/05-color-fail-side-by-side.png"
       },
-      "ms": 1833
+      "ms": 1766
     },
     {
       "id": "06-layout-fail",
@@ -460,9 +460,9 @@
       },
       "styleToggle": {
         "repeats": 3,
-        "onMs": 36.69,
-        "offMs": 23.85,
-        "styleMs": 16.84,
+        "onMs": 30.84,
+        "offMs": 23.77,
+        "styleMs": 13.24,
         "passOn": false,
         "passOff": false,
         "scoreOn": 0.8621,
@@ -472,11 +472,492 @@
       },
       "artifacts": {
         "design": "benchmarks/06-layout-fail/design.png",
-        "shot": "output/benchmark/20261201-170542/06-layout-fail-shot.png",
-        "diff": "output/benchmark/20261201-170542/06-layout-fail-diff.png",
-        "sideBySide": "output/benchmark/20261201-170542/06-layout-fail-side-by-side.png"
+        "shot": "output/benchmark/20261201-212640/06-layout-fail-shot.png",
+        "diff": "output/benchmark/20261201-212640/06-layout-fail-diff.png",
+        "sideBySide": "output/benchmark/20261201-212640/06-layout-fail-side-by-side.png"
       },
-      "ms": 1819
+      "ms": 1754
+    },
+    {
+      "id": "07-nav-shell",
+      "expected": "pass",
+      "reason": "导航 + 空态布局：design.png 由同一页同视口截图生成；纯色块整数布局，diff 与 ui-spec 探针应全部通过。",
+      "actual": "pass",
+      "correct": true,
+      "viewport": {
+        "width": 320,
+        "height": 240,
+        "dpr": 1
+      },
+      "diff": {
+        "score": 1,
+        "diffRatio": 0,
+        "mismatchPixels": 0,
+        "totalPixels": 76800,
+        "regions": 0,
+        "pass": true,
+        "threshold": 0.01,
+        "tolerance": 24
+      },
+      "probe": {
+        "mode": "spec",
+        "total": 26,
+        "passed": 26,
+        "failed": 0,
+        "selectorMisses": [],
+        "failedChecks": [],
+        "pass": true
+      },
+      "style": {
+        "score": 1,
+        "deltas": {
+          "paletteDistance": 0,
+          "luma": 0,
+          "sat": 0,
+          "edgeDensity": 0,
+          "fillRatio": 0
+        }
+      },
+      "styleToggle": {
+        "repeats": 3,
+        "onMs": 34.57,
+        "offMs": 17.5,
+        "styleMs": 17.52,
+        "passOn": true,
+        "passOff": true,
+        "scoreOn": 1,
+        "scoreOff": 1,
+        "passEqual": true,
+        "scoreEqual": true
+      },
+      "artifacts": {
+        "design": "benchmarks/07-nav-shell/design.png",
+        "shot": "output/benchmark/20261201-212640/07-nav-shell-shot.png",
+        "diff": "output/benchmark/20261201-212640/07-nav-shell-diff.png",
+        "sideBySide": "output/benchmark/20261201-212640/07-nav-shell-side-by-side.png"
+      },
+      "ms": 1784
+    },
+    {
+      "id": "08-table",
+      "expected": "pass",
+      "reason": "表格布局：design.png 由同一页同视口截图生成；纯色块整数布局，diff 与 ui-spec 探针应全部通过。",
+      "actual": "pass",
+      "correct": true,
+      "viewport": {
+        "width": 320,
+        "height": 240,
+        "dpr": 1
+      },
+      "diff": {
+        "score": 1,
+        "diffRatio": 0,
+        "mismatchPixels": 0,
+        "totalPixels": 76800,
+        "regions": 0,
+        "pass": true,
+        "threshold": 0.01,
+        "tolerance": 24
+      },
+      "probe": {
+        "mode": "spec",
+        "total": 27,
+        "passed": 27,
+        "failed": 0,
+        "selectorMisses": [],
+        "failedChecks": [],
+        "pass": true
+      },
+      "style": {
+        "score": 1,
+        "deltas": {
+          "paletteDistance": 0,
+          "luma": 0,
+          "sat": 0,
+          "edgeDensity": 0,
+          "fillRatio": 0
+        }
+      },
+      "styleToggle": {
+        "repeats": 3,
+        "onMs": 31.92,
+        "offMs": 16.42,
+        "styleMs": 14.39,
+        "passOn": true,
+        "passOff": true,
+        "scoreOn": 1,
+        "scoreOff": 1,
+        "passEqual": true,
+        "scoreEqual": true
+      },
+      "artifacts": {
+        "design": "benchmarks/08-table/design.png",
+        "shot": "output/benchmark/20261201-212640/08-table-shot.png",
+        "diff": "output/benchmark/20261201-212640/08-table-diff.png",
+        "sideBySide": "output/benchmark/20261201-212640/08-table-side-by-side.png"
+      },
+      "ms": 1750
+    },
+    {
+      "id": "09-modal-form",
+      "expected": "pass",
+      "reason": "弹窗 + 表单校验态：design.png 由同一页同视口截图生成；纯色块整数布局，diff 与 ui-spec 探针应全部通过。",
+      "actual": "pass",
+      "correct": true,
+      "viewport": {
+        "width": 320,
+        "height": 240,
+        "dpr": 1
+      },
+      "diff": {
+        "score": 1,
+        "diffRatio": 0,
+        "mismatchPixels": 0,
+        "totalPixels": 76800,
+        "regions": 0,
+        "pass": true,
+        "threshold": 0.01,
+        "tolerance": 24
+      },
+      "probe": {
+        "mode": "spec",
+        "total": 29,
+        "passed": 29,
+        "failed": 0,
+        "selectorMisses": [],
+        "failedChecks": [],
+        "pass": true
+      },
+      "style": {
+        "score": 1,
+        "deltas": {
+          "paletteDistance": 0,
+          "luma": 0,
+          "sat": 0,
+          "edgeDensity": 0,
+          "fillRatio": 0
+        }
+      },
+      "styleToggle": {
+        "repeats": 3,
+        "onMs": 31.34,
+        "offMs": 17.46,
+        "styleMs": 14.76,
+        "passOn": true,
+        "passOff": true,
+        "scoreOn": 1,
+        "scoreOff": 1,
+        "passEqual": true,
+        "scoreEqual": true
+      },
+      "artifacts": {
+        "design": "benchmarks/09-modal-form/design.png",
+        "shot": "output/benchmark/20261201-212640/09-modal-form-shot.png",
+        "diff": "output/benchmark/20261201-212640/09-modal-form-diff.png",
+        "sideBySide": "output/benchmark/20261201-212640/09-modal-form-side-by-side.png"
+      },
+      "ms": 1775
+    },
+    {
+      "id": "10-nav-spacing-fail",
+      "expected": "fail",
+      "reason": "variant 把侧栏/内容内边距 12→16、导航项高度 24→28、导航项间距 8→12、空态卡片 224×176→216×152，design 与契约仍是原版；diff 与探针都应判 fail。",
+      "actual": "fail",
+      "correct": true,
+      "viewport": {
+        "width": 320,
+        "height": 240,
+        "dpr": 1
+      },
+      "diff": {
+        "score": 0.9276,
+        "diffRatio": 0.0724,
+        "mismatchPixels": 5564,
+        "totalPixels": 76800,
+        "regions": 11,
+        "pass": false,
+        "threshold": 0.01,
+        "tolerance": 24
+      },
+      "probe": {
+        "mode": "spec",
+        "total": 26,
+        "passed": 19,
+        "failed": 7,
+        "selectorMisses": [],
+        "failedChecks": [
+          {
+            "selector": ".sidebar",
+            "property": "paddingTop",
+            "expected": "12px",
+            "actual": "16px",
+            "severity": "medium"
+          },
+          {
+            "selector": ".brand",
+            "property": "marginBottom",
+            "expected": "16px",
+            "actual": "20px",
+            "severity": "medium"
+          },
+          {
+            "selector": ".nav-item",
+            "property": "height",
+            "expected": "24px",
+            "actual": "28px",
+            "severity": "medium"
+          },
+          {
+            "selector": ".nav-item",
+            "property": "marginBottom",
+            "expected": "8px",
+            "actual": "12px",
+            "severity": "medium"
+          },
+          {
+            "selector": ".empty",
+            "property": "width",
+            "expected": "224px",
+            "actual": "216px",
+            "severity": "high"
+          },
+          {
+            "selector": ".empty",
+            "property": "height",
+            "expected": "176px",
+            "actual": "152px",
+            "severity": "high"
+          },
+          {
+            "selector": ".empty-action",
+            "property": "height",
+            "expected": "24px",
+            "actual": "20px",
+            "severity": "medium"
+          }
+        ],
+        "pass": false
+      },
+      "style": {
+        "score": 0.9923,
+        "deltas": {
+          "paletteDistance": 0.0074,
+          "luma": 0.002,
+          "sat": 0.0125,
+          "edgeDensity": 0,
+          "fillRatio": 0.0158
+        }
+      },
+      "styleToggle": {
+        "repeats": 3,
+        "onMs": 29.94,
+        "offMs": 18.32,
+        "styleMs": 13.55,
+        "passOn": false,
+        "passOff": false,
+        "scoreOn": 0.9276,
+        "scoreOff": 0.9276,
+        "passEqual": true,
+        "scoreEqual": true
+      },
+      "artifacts": {
+        "design": "benchmarks/10-nav-spacing-fail/design.png",
+        "shot": "output/benchmark/20261201-212640/10-nav-spacing-fail-shot.png",
+        "diff": "output/benchmark/20261201-212640/10-nav-spacing-fail-diff.png",
+        "sideBySide": "output/benchmark/20261201-212640/10-nav-spacing-fail-side-by-side.png"
+      },
+      "ms": 1810
+    },
+    {
+      "id": "11-table-missing-fail",
+      "expected": "fail",
+      "reason": "variant 收窄名称列（88→72）、加高行高（43→47）、压低表头（36→32）并删除第 4 行（cell-status.idle 元素缺失），design 与契约仍是原版；diff 与探针都应判 fail。",
+      "actual": "fail",
+      "correct": true,
+      "viewport": {
+        "width": 320,
+        "height": 240,
+        "dpr": 1
+      },
+      "diff": {
+        "score": 0.8822,
+        "diffRatio": 0.1178,
+        "mismatchPixels": 9044,
+        "totalPixels": 76800,
+        "regions": 23,
+        "pass": false,
+        "threshold": 0.01,
+        "tolerance": 24
+      },
+      "probe": {
+        "mode": "spec",
+        "total": 26,
+        "passed": 23,
+        "failed": 3,
+        "selectorMisses": [
+          {
+            "selector": ".cell-status.idle",
+            "label": "空闲状态徽标（11 中缺失）",
+            "invalid": false
+          }
+        ],
+        "failedChecks": [
+          {
+            "selector": ".table-head",
+            "property": "height",
+            "expected": "36px",
+            "actual": "32px",
+            "severity": "medium"
+          },
+          {
+            "selector": ".table-row",
+            "property": "height",
+            "expected": "43px",
+            "actual": "47px",
+            "severity": "medium"
+          },
+          {
+            "selector": ".cell-name",
+            "property": "width",
+            "expected": "88px",
+            "actual": "72px",
+            "severity": "high"
+          }
+        ],
+        "pass": false
+      },
+      "style": {
+        "score": 0.9254,
+        "deltas": {
+          "paletteDistance": 0.0128,
+          "luma": 0.0055,
+          "sat": 0.165,
+          "edgeDensity": 0.2453,
+          "fillRatio": 0.1769
+        }
+      },
+      "styleToggle": {
+        "repeats": 3,
+        "onMs": 32.03,
+        "offMs": 19.57,
+        "styleMs": 13.79,
+        "passOn": false,
+        "passOff": false,
+        "scoreOn": 0.8822,
+        "scoreOff": 0.8822,
+        "passEqual": true,
+        "scoreEqual": true
+      },
+      "artifacts": {
+        "design": "benchmarks/11-table-missing-fail/design.png",
+        "shot": "output/benchmark/20261201-212640/11-table-missing-fail-shot.png",
+        "diff": "output/benchmark/20261201-212640/11-table-missing-fail-diff.png",
+        "sideBySide": "output/benchmark/20261201-212640/11-table-missing-fail-side-by-side.png"
+      },
+      "ms": 1801
+    },
+    {
+      "id": "12-modal-color-fail",
+      "expected": "fail",
+      "reason": "variant 把遮罩（#0f172a→#7f1d1d）、弹窗标题栏、校验错误边框/说明（#dc2626→#f97316）、错误徽标和提交按钮改成红黄系，design 与契约仍是原版；diff 与探针都应判 fail。",
+      "actual": "fail",
+      "correct": true,
+      "viewport": {
+        "width": 320,
+        "height": 240,
+        "dpr": 1
+      },
+      "diff": {
+        "score": 0.6066,
+        "diffRatio": 0.3934,
+        "mismatchPixels": 30216,
+        "totalPixels": 76800,
+        "regions": 5,
+        "pass": false,
+        "threshold": 0.01,
+        "tolerance": 24
+      },
+      "probe": {
+        "mode": "spec",
+        "total": 29,
+        "passed": 23,
+        "failed": 6,
+        "selectorMisses": [],
+        "failedChecks": [
+          {
+            "selector": ".backdrop",
+            "property": "backgroundColor",
+            "expected": "#0f172a",
+            "actual": "rgb(127, 29, 29)",
+            "severity": "high"
+          },
+          {
+            "selector": ".dialog-head",
+            "property": "backgroundColor",
+            "expected": "#f8fafc",
+            "actual": "rgb(254, 242, 242)",
+            "severity": "medium"
+          },
+          {
+            "selector": ".field-error",
+            "property": "borderColor",
+            "expected": "#dc2626",
+            "actual": "rgb(249, 115, 22)",
+            "severity": "high"
+          },
+          {
+            "selector": ".error-line",
+            "property": "backgroundColor",
+            "expected": "#dc2626",
+            "actual": "rgb(249, 115, 22)",
+            "severity": "high"
+          },
+          {
+            "selector": ".error-badge",
+            "property": "backgroundColor",
+            "expected": "#fee2e2",
+            "actual": "rgb(254, 243, 199)",
+            "severity": "medium"
+          },
+          {
+            "selector": ".btn-submit",
+            "property": "backgroundColor",
+            "expected": "#2563eb",
+            "actual": "rgb(185, 28, 28)",
+            "severity": "high"
+          }
+        ],
+        "pass": false
+      },
+      "style": {
+        "score": 0.6716,
+        "deltas": {
+          "paletteDistance": 0.5405,
+          "luma": 0.0676,
+          "sat": 0.1626,
+          "edgeDensity": 0,
+          "fillRatio": 0
+        }
+      },
+      "styleToggle": {
+        "repeats": 3,
+        "onMs": 35,
+        "offMs": 18.81,
+        "styleMs": 15.44,
+        "passOn": false,
+        "passOff": false,
+        "scoreOn": 0.6066,
+        "scoreOff": 0.6066,
+        "passEqual": true,
+        "scoreEqual": true
+      },
+      "artifacts": {
+        "design": "benchmarks/12-modal-color-fail/design.png",
+        "shot": "output/benchmark/20261201-212640/12-modal-color-fail-shot.png",
+        "diff": "output/benchmark/20261201-212640/12-modal-color-fail-diff.png",
+        "sideBySide": "output/benchmark/20261201-212640/12-modal-color-fail-side-by-side.png"
+      },
+      "ms": 1752
     }
   ]
 }

@@ -1,0 +1,10 @@
+{
+  "include": ["lib/**/*.js"],
+  "reporter": ["text", "text-summary", "html"],
+  "reports-dir": "coverage",
+  "check-coverage": true,
+  "lines": 75,
+  "statements": 75,
+  "functions": 80,
+  "branches": 55
+}

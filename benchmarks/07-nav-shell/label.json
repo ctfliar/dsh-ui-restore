@@ -1,0 +1,4 @@
+{
+  "expected": "pass",
+  "reason": "导航 + 空态布局：design.png 由同一页同视口截图生成；纯色块整数布局，diff 与 ui-spec 探针应全部通过。"
+}

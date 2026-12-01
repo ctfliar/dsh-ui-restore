@@ -1,0 +1,92 @@
+{
+  "version": 1,
+  "name": "bench-09-modal-form",
+  "viewport": { "width": 320, "height": 240, "dpr": 1 },
+  "tolerance": { "length": 0.5, "number": 0.01, "color": 0 },
+  "notes": "7 个 pass 夹具之一：弹窗内的表单校验错误态（错误边框 + 错误说明 + 错误徽标），design.png 由同一页同视口截图生成，diff 与探针应全过。",
+  "elements": [
+    {
+      "selector": ".backdrop",
+      "label": "遮罩层",
+      "properties": {
+        "width": "320px",
+        "height": "240px",
+        "backgroundColor": "#0f172a",
+        "paddingTop": "24px"
+      }
+    },
+    {
+      "selector": ".dialog",
+      "label": "弹窗",
+      "properties": {
+        "width": "264px",
+        "height": "192px",
+        "backgroundColor": "#ffffff",
+        "borderColor": "#e2e8f0"
+      }
+    },
+    {
+      "selector": ".dialog-head",
+      "label": "弹窗标题栏",
+      "properties": {
+        "height": "34px",
+        "backgroundColor": "#f8fafc",
+        "borderBottomColor": "#e2e8f0"
+      }
+    },
+    {
+      "selector": ".dialog-body",
+      "label": "弹窗内容区",
+      "properties": {
+        "height": "118px",
+        "paddingTop": "12px"
+      }
+    },
+    {
+      "selector": ".field-error",
+      "label": "校验失败的输入框",
+      "properties": {
+        "width": "238px",
+        "height": "32px",
+        "backgroundColor": "#ffffff",
+        "borderColor": "#dc2626"
+      }
+    },
+    {
+      "selector": ".error-line",
+      "label": "错误说明色块",
+      "properties": {
+        "width": "120px",
+        "height": "6px",
+        "backgroundColor": "#dc2626"
+      }
+    },
+    {
+      "selector": ".error-badge",
+      "label": "错误状态徽标",
+      "properties": {
+        "width": "56px",
+        "height": "20px",
+        "backgroundColor": "#fee2e2"
+      }
+    },
+    {
+      "selector": ".dialog-foot",
+      "label": "弹窗底部操作栏",
+      "properties": {
+        "height": "38px",
+        "backgroundColor": "#ffffff",
+        "borderTopColor": "#e2e8f0"
+      }
+    },
+    {
+      "selector": ".btn-submit",
+      "label": "提交按钮色块",
+      "properties": {
+        "width": "72px",
+        "height": "24px",
+        "backgroundColor": "#2563eb"
+      }
+    }
+  ]
+}

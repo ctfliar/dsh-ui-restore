@@ -116,9 +116,13 @@ node scripts/selftest.mjs
 - **证据身份**：`diff.json.evidence` 与 `meta.json.evidence` 记录本次会话 cwd、会话 id（exec 可取时）、
   工具调用 id 与时间、design / shot 的 SHA-256；`report.md` 与 `report.html` 的夹具区会展开这些证据，
   以及阈值来源和「声明阈值（已忽略）」。谁在什么时间验了哪两张图，可追溯。
-- **已知限制**：`design.mode = from-scratch` 的**设计评审门仍是流程约束，不是代码强制**。
-  插件不会阻止画师在 `<run>/review/design-review.json` 出现 `verdict = pass` 之前动工，
-  也不会校验评审文件本身；队长必须在派实现前人工确认，验收者在报告里写明评审结论。
+- **设计评审可验证（0.8.0）**：`design.mode = from-scratch` 时，`ui_report` 会读取
+  `<run>/review/design-review.json`，校验 `verdict`（`pass` / `needs_revision` / `reject`）与
+  `designHash` 是否等于当前 `<run>/design/` 设计包的哈希（算法见 `lib/review.js`），并把评审摘要
+  写进工具返回与 `meta.json.review`；报告单列「设计评审」段，缺失/非法/哈希不匹配会显著标
+  「设计评审无效」。但它仍然是**证据门，不是写代码的拦截器**：插件不会阻止画师提前动工，也不改变
+  像素 `pass` 判定；队长必须在派实现前人工确认评审 `pass`。哈希一致只证明评审针对当前设计包
+  （防伪造/防过期），**不等于评审正确**——评审质量仍要人看 findings。
 
 ## 3. 五种设计源
 
@@ -290,9 +294,15 @@ v2 灰度化 ≤0.85、v2 红蓝互换 ≤0.90。
 4. **验收者独立设计评审（必做门）**：画师动工前，验收者只读评审设计包——清单齐全、ui-spec 对
    `mock.html` 可执行且 `selectorMisses = 0`、loading/empty/error 有触发与表现、可访问性
    （对比度/焦点/标签/alt）、颜色字号来自 token 或 `assumptions` 已声明、示意数据自洽、
-   `mock.png` 与 `devices[0]` 同视口且无横向溢出。结论写 `<run>/review/design-review.json`
-   （`verdict` + `findings[]`，最多 3 条关键项）：`pass` 才冻结设计并派画师，`needs_revision`
-   回设计师改一版后复审，`blocked` 找用户确认。**评审不通过不得开始实现。**
+   `mock.png` 与 `devices[0]` 同视口且无横向溢出。先跑 `node scripts/review-hash.mjs --run <run>`
+   拿到 `designHash`，再写 `<run>/review/design-review.json`（`verdict` + `designHash` +
+   可选 `reviewer` + `findings[]`，最多 3 条关键项）。`verdict` 只允许 `pass` / `needs_revision` /
+   `reject`：`pass` 才冻结设计并派画师，`needs_revision` 回设计师改一版后复审；需要用户取舍时写
+   `reject` 并在 findings 说明，不要把流程用词 `blocked` 当成评审结论。
+   **评审不通过不得开始实现**——不许边实现边改设计；评审者不得改设计包，只写评审产物。
+   评审后设计包只要改了一个字节，`ui_report` 就会把评审标成「哈希不匹配/无效」，必须重新评审。
+   模型没有图像输入时，评审用结构化证据（契约/审计/像素结构），并在结论里写明
+   「图像未人眼复核」；有图像输入时再看 `mock.png`。哈希一致只防伪造/过期，**不等于评审正确**。
 5. **确认后冻结设计**：评审 `pass` 即冻结；之后只改实现，不改设计包。要改风格必须显式说明并重新评审。
 6. **画师实现**：`mock.png` 是像素基准，`ui-spec.json` 是属性契约；selector 映射由画师声明。
 7. **验收者按同一套设计包判定**：`ui_diff({ design: "<run>/design/mock.png", shot })`、
@@ -301,6 +311,44 @@ v2 灰度化 ≤0.85、v2 红蓝互换 ≤0.90。
 Paper 出图是可选项：**用户明确同意 + 会话里有 Paper MCP 写工具**两条都满足才做，否则只出
 `mock.html` + `mock.png` + `ui-spec.json`，并在报告里写清没有 Paper 出图。
 Paper 写类工具在普通验收流程里仍然禁用（见 3.1），设计模式只是允许「新建设计产物」这一次写操作。
+
+### 3.5.1 设计评审文件（designHash 绑定，0.8.0）
+
+设计评审门不再只看「文件在不在」：评审文件必须绑定当前设计包。验收者先跑哈希脚本：
+
+```bash
+node scripts/review-hash.mjs --run output/ui-restore/run-20261130-101500
+# 设计包: output/ui-restore/run-20261130-101500/design
+# 文件数: 5
+# designHash: 9f2c...（64 位十六进制）
+# 评审文件: output/ui-restore/run-20261130-101500/review/design-review.json
+```
+
+再写 `<run>/review/design-review.json`：
+
+```json
+{
+  "verdict": "pass",
+  "designHash": "9f2c...（完整 64 位，来自上面命令，不要手写缩写）",
+  "reviewer": {
+    "sessionId": "<验收者会话 id>",
+    "cwd": "D:/work/project/your-app",
+    "at": "2026-11-30T10:15:00.000Z"
+  },
+  "findings": []
+}
+```
+
+- 哈希覆盖 `design/` 内所有文件：按相对路径排序，拼接「路径 + 长度 + 字节」做 SHA-256；
+  排除设计包顶层的 `review/`，不跟随符号链接，**不读取工作区外文件**。设计包改一个字节哈希就变。
+- `ui_report` 发现该文件时校验 `verdict` / `designHash` / 可选 `reviewer`（`sessionId`、`cwd`、`at`），
+  把评审摘要写进工具返回与 `meta.json.review`，并在 `report.md` / `report.html` 单列「设计评审」段
+  （verdict、哈希一致/不匹配、reviewer、评审时间、参与哈希文件数）。
+- **不改变 `pass` 语义**：评审无效只说明「设计评审门证据不成立」，不改变像素 `pass`/合格线；
+  但队长不能把「像素 pass 但评审 invalid」的轮次当作设计评审通过。
+- 没有 `<run>/review/design-review.json` 时报告不显示该段（向后兼容）。
+- **哈希一致 ≠ 评审正确，只防伪造/过期**：它证明「这份评审写的就是当前设计包」，不证明评审结论对；
+  评审质量仍要看 findings、契约执行与人工复核。
 
 ### 3.6 几何断言（ui-spec 的 `expect`，0.7.0）
 
@@ -375,7 +423,7 @@ Paper 写类工具在普通验收流程里仍然禁用（见 3.1），设计模�
 | --- | --- | --- | --- |
 | D1 | 队长 | 确认 `design.mode = from-scratch`，派设计师（交接 brief / styleRefs / outputs / 页面范围） | 交接消息 |
 | D2 | 设计师 | 读项目风格 → 写 `design.json` → 出 `mock.html`/`mock.png` → 抽 `ui-spec.json` → 写 `design.md` | `<run>/design/` 设计包 |
-| D3 | 验收者 | 只读评审设计包：契约可执行、三态、可访问性、品牌色、数据自洽、mock 渲染 | `<run>/review/design-review.json`（`verdict` + findings） |
+| D3 | 验收者 | 只读评审设计包：契约可执行、三态、可访问性、品牌色、数据自洽、mock 渲染；先跑 `review-hash`，再写评审 | `<run>/review/design-review.json`（verdict + designHash + reviewer + findings） |
 | D4 | 画师 | 按 `mock.png`（像素）与 `ui-spec.json`（属性）实现，声明 selector 映射 | 页面代码 |
 | D5 | 验收者 | `ui_diff` 对 `mock.png`、`ui_probe` 对 `ui-spec.json`，按「设计层 + 设计评审层」门槛判定 | verdict + 报告 |
 
@@ -421,6 +469,13 @@ Paper 写类工具在普通验收流程里仍然禁用（见 3.1），设计模�
 - 判定硬门槛：合格线达标 + 探针 high 归零 + 几何断言无失败（`ui_probe` 返回体 `geometry.failed = 0`，或逐条写明可接受理由并留证）+ selector miss 已补齐/说明 + 高严重度差异区域逐项对照。
 - 设计层门槛（仅 `design.mode = from-scratch`）：设计包齐全（`design.json` / `ui-spec.json` /
   `mock.png` / `design.md`）、实现与 `mock.png` 达标、mock 与实现同设备档、报告如实写「设计源 = 设计包」。
+- 设计评审层（仅 `design.mode = from-scratch`）：`<run>/review/design-review.json` 存在、
+  `verdict = pass`，且 `ui_report` 报告「设计评审」段显示**与当前设计包一致**
+  （`meta.review.valid = true`）；评审 findings 已闭环；画师不得在评审通过前动工；
+  报告写清评审结论与「图像是否人眼复核」。评审无效/哈希不匹配时，即使像素 `pass` 也不能视为设计评审通过。
+- **评审门的边界**：`ui_report` 会校验 `designHash` 与 `verdict` 并把结果写进报告与
+  `meta.json.review`，能发现「伪造的/过期的/针对旧设计包的」评审；但它**不阻止画师提前动工**，
+  也**不判断评审质量**。哈希一致 ≠ 评审正确，只防伪造与过期。
 - 收敛即停；连续两轮提升很小或超过 `maxRounds` 视为停滞，剩余差异分「必改 / 可接受 / 需产品确认」
   交人决策。
 
@@ -579,6 +634,7 @@ diff 低于合格线四项；这些数字用于 CI 可视化，最终判定仍�
 | 区块 | 看什么 |
 | --- | --- |
 | 概览卡片 | 还原度、合格线、模式、轮次、问题计数 |
+| 设计评审 | 评审 verdict、`designHash` 与当前设计包是否一致、reviewer（sessionId / cwd）、评审时间、参与哈希的文件数；没有评审文件时整段省略；无效评审会显著标红 |
 | 运行信息 | capture / diff / probe / report 各段耗时（毫秒）与时间；只展示本次实际发生的段 |
 | 分数曲线 | 每轮 score 的变化，是否在收敛 |
 | 三图对照 | 设计图 / 截图 / 差异热力图（无设计源时显示占位说明） |
@@ -606,7 +662,9 @@ diff 低于合格线四项；这些数字用于 CI 可视化，最终判定仍�
 | 工具报「超出工作区」 | 把设计图/截图/输出目录放进工作区（建议 run 目录）；工作区外的绝对路径会被拒绝，不会写盘 |
 | 传 `threshold` / `tolerance` 想放宽判定 | 无效：参数被忽略并告警，`pass` 仍按档案阈值算；要改合格线只能改档案 `thresholds.score` 并写明谁批准 |
 | 报告里出现「声明阈值（已忽略）」 | 有人用调用参数尝试覆盖阈值；以「阈值来源」和生效值为准，不要引用声明值下结论 |
-| 设计评审没 pass 就开始实现 | 工具拦不住（已知限制）；队长必须在派画师前人工确认 `<run>/review/design-review.json` 的 `verdict = pass` |
+| 设计评审没 pass 就开始实现 | 插件不阻止画师动工（证据门，不是拦截器）；队长必须在派画师前人工确认 `<run>/review/design-review.json` 的 `verdict = pass`，并用 `ui_report` 报告确认评审段显示「与当前设计包一致」 |
+| 报告「设计评审」段显示无效 / 哈希不匹配 | 评审记录绑定的是旧设计包：重新跑 `node scripts/review-hash.mjs --run <run>`，用新 `designHash` 重写评审文件（必要时重新评审）。不要手写一个能对上的哈希来「修好」它 |
+| 报告里没有「设计评审」段 | 没有 `<run>/review/design-review.json`，或没有给 `ui_report` 传 `run`；有评审文件时该段才会出现 |
 | 证据里的哈希/会话 id 对不上 | 图被换过或不是同一会话验的；重新截图并重跑 `ui_diff`，不要把旧报告当本轮证据 |
 | 差异区域很碎 | 页面有整体位移（padding 改动等）时会出现多条细区域；按面积与 severity 排序看 |
 | 风格分低但像素还原度很高 | 风格指标只提示色板/明暗/纹理差异（如参考图有渐变、阴影、纹理，被像素容差吸收），不改变判定；按 `style.notes` 的方向核对对应属性 |

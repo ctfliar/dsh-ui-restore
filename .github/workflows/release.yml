@@ -1,0 +1,146 @@
+name: Release
+
+# 正式发布只由 v* tag 触发；workflow_dispatch 用于失败后按同一个 tag 人工重试。
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: '要重试发布的 git tag（例如 v0.8.0）'
+        required: true
+        type: string
+
+# id-token: write 是 npm provenance（OIDC）必需的；contents: write 用于发布后
+# 可能的 GitHub Release 操作，也避免默认只读权限限制。
+permissions:
+  contents: write
+  id-token: write
+
+# 同一时间只允许一个 npm 发布，避免两个 tag 并发发布互相覆盖 dist-tag。
+concurrency:
+  group: release-npm
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: publish to npm
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          # push tag 时用 github.ref；手动重试时用输入的 tag。
+          ref: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.tag || github.ref }}
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          registry-url: https://registry.npmjs.org
+          cache: npm
+
+      - name: Resolve release tag
+        env:
+          INPUT_TAG: ${{ github.event.inputs.tag }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
+            echo "RELEASE_TAG=$INPUT_TAG" >> "$GITHUB_ENV"
+          else
+            echo "RELEASE_TAG=$GITHUB_REF_NAME" >> "$GITHUB_ENV"
+          fi
+
+      # 发布前先证明 tag 与 package.json 版本一致，避免打错 tag 发出错误版本。
+      - name: Verify tag matches package version
+        run: |
+          if [[ ! "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([-+][0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::发布 tag 必须形如 v0.8.0，当前为 '$RELEASE_TAG'"
+            exit 1
+          fi
+          pkg_version="$(node -p "require('./package.json').version")"
+          if [ "$RELEASE_TAG" != "v$pkg_version" ]; then
+            echo "::error::tag $RELEASE_TAG 与 package.json 版本 v$pkg_version 不一致；先同步版本再重新打 tag"
+            exit 1
+          fi
+          echo "发布版本：$RELEASE_TAG"
+
+      # 幂等：本地 scripts/release.mjs 已发布同一版本后再推 tag 时，不重复 publish，
+      # 输出「已发布，跳过」并以成功结束（不再让 npm 的「版本已存在」把 workflow 标红）。
+      # 只有 npm view 明确返回 E404 才视为未发布；网络/鉴权等非 404 错误视为「无法确认」，
+      # 跳过发布以确保幂等（工作流仍成功，避免把不确定状态当未发布而误发布）。
+      - name: Check if version is already published
+        id: published
+        run: |
+          version="${RELEASE_TAG#v}"
+          if output="$(npm view "dsh-ui-restore@$version" version 2>&1)"; then
+            echo "status=published" >> "$GITHUB_OUTPUT"
+            echo "::notice::dsh-ui-restore@$version 已发布，跳过 npm publish（幂等跳过）。"
+            printf '%s\n' "$output"
+          elif [[ "$output" == *"E404"* || "$output" == *"404 Not Found"* || "$output" == *"No match found for version"* ]]; then
+            echo "status=unpublished" >> "$GITHUB_OUTPUT"
+            echo "dsh-ui-restore@$version 尚未发布（npm view 明确 E404），继续。"
+          else
+            echo "status=unknown" >> "$GITHUB_OUTPUT"
+            echo "::warning::无法确认是否已发布，跳过发布以确保幂等（npm view 非 404 错误：dsh-ui-restore@$version）。"
+            printf '%s\n' "$output"
+          fi
+
+      # 安全降级：没配 NPM_TOKEN 只 warning 并跳过发布，不让 workflow 变红。
+      # token 只写入 step output 的布尔值，不打印 token 本身。
+      - name: Check NPM_TOKEN
+        id: token
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          if [ -n "${NODE_AUTH_TOKEN}" ]; then
+            echo "available=true" >> "$GITHUB_OUTPUT"
+            echo "NPM_TOKEN 已配置。"
+          else
+            echo "available=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::NPM_TOKEN 未配置：跳过 npm publish，工作流按成功结束。需要发布时见 docs/release.md 的「无 token 时手动发布」。"
+          fi
+
+      # 单一决策点：只有「npm 明确未发布（E404）+ token 存在」才继续安装/测试/打包/发布。
+      # 已发布或状态未知（网络/鉴权错误）一律跳过，保证幂等且不误发布。
+      - name: Decide whether to publish
+        id: gate
+        env:
+          STATUS: ${{ steps.published.outputs.status }}
+          TOKEN_AVAILABLE: ${{ steps.token.outputs.available }}
+        run: |
+          if [ "$STATUS" = "unpublished" ] && [ "$TOKEN_AVAILABLE" = "true" ]; then
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+            echo "决策：npm 上无该版本且 token 存在，继续 lint/selftest/pack/publish。"
+          else
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::跳过发布（npm status=$STATUS, token=$TOKEN_AVAILABLE），工作流按成功结束。"
+          fi
+
+      - name: Install dependencies
+        if: steps.gate.outputs.publish == 'true'
+        run: npm ci
+
+      - name: Lint + syntax check
+        if: steps.gate.outputs.publish == 'true'
+        run: |
+          npm run lint
+          npm run check
+
+      - name: Selftest (core, no browser)
+        if: steps.gate.outputs.publish == 'true'
+        run: npm run selftest
+
+      # 发布白名单核对：files 字段漏文件时通常能在这里发现。
+      - name: npm pack dry-run
+        if: steps.gate.outputs.publish == 'true'
+        run: npm pack --dry-run
+
+      # --provenance 通过 OIDC 生成可验证的构建来源证明（需要 id-token: write 与公开仓库）。
+      # 仅在「npm 上还没有该版本 + NPM_TOKEN 存在」时执行。
+      - name: Publish to npm with provenance
+        if: steps.gate.outputs.publish == 'true'
+        run: npm publish --provenance --access public
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}

@@ -1,0 +1,83 @@
+{
+  "version": 1,
+  "name": "bench-10-nav-spacing-fail",
+  "viewport": { "width": 320, "height": 240, "dpr": 1 },
+  "tolerance": { "length": 0.5, "number": 0.01, "color": 0 },
+  "notes": "fail 夹具：复用 07-nav-shell 的契约（原版间距），页面把侧栏/内容内边距 12→16、导航项高度 24→28、导航项间距 8→12、空态卡片 224×176→216×152，diff 与探针都应判 fail。",
+  "elements": [
+    {
+      "selector": ".sidebar",
+      "label": "侧边导航栏",
+      "properties": {
+        "width": "72px",
+        "height": "240px",
+        "backgroundColor": "#0f172a",
+        "paddingTop": "12px"
+      }
+    },
+    {
+      "selector": ".brand",
+      "label": "导航 Logo",
+      "properties": {
+        "width": "24px",
+        "height": "24px",
+        "backgroundColor": "#38bdf8",
+        "marginBottom": "16px"
+      }
+    },
+    {
+      "selector": ".nav-item",
+      "label": "导航项",
+      "properties": {
+        "width": "48px",
+        "height": "24px",
+        "backgroundColor": "#1e293b",
+        "marginBottom": "8px"
+      }
+    },
+    {
+      "selector": ".nav-item.active",
+      "label": "当前导航项",
+      "properties": {
+        "backgroundColor": "#2563eb"
+      }
+    },
+    {
+      "selector": ".topbar",
+      "label": "顶栏",
+      "properties": {
+        "height": "40px",
+        "backgroundColor": "#ffffff",
+        "borderBottomColor": "#e2e8f0"
+      }
+    },
+    {
+      "selector": ".empty",
+      "label": "空态卡片",
+      "properties": {
+        "width": "224px",
+        "height": "176px",
+        "backgroundColor": "#ffffff",
+        "borderColor": "#e2e8f0"
+      }
+    },
+    {
+      "selector": ".empty-line",
+      "label": "空态说明色块",
+      "properties": {
+        "width": "96px",
+        "height": "8px",
+        "backgroundColor": "#cbd5e1"
+      }
+    },
+    {
+      "selector": ".empty-action",
+      "label": "空态主操作色块",
+      "properties": {
+        "width": "72px",
+        "height": "24px",
+        "backgroundColor": "#2563eb"
+      }
+    }
+  ]
+}

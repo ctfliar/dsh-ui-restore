@@ -2,7 +2,7 @@
 /**
  * dsh-ui-restore · 小基准（smoke benchmark）
  *
- * 用 6 个自带答案的静态夹具量化「验收闭环判得准不准」：
+ * 用 12 个自带答案的静态夹具量化「验收闭环判得准不准」：
  *   benchmarks/<id>/
  *     page.html     被测页面（纯本地，无外网、无字体、无脚本）
  *     design.png    设计稿（pass 夹具由同一页同视口截图生成；fail 夹具保留原版）
@@ -50,11 +50,11 @@ const BENCH_DIR = join(ROOT, 'benchmarks');
 const RESULTS_JSON = join(BENCH_DIR, 'results.json');
 const RESULTS_MD = join(BENCH_DIR, 'results.md');
 const REQUIRED_FILES = ['page.html', 'design.png', 'ui-spec.json', 'label.json'];
-const MIN_FIXTURES = 6;
+const MIN_FIXTURES = 12;
 const DIFF_TOLERANCE = 24;
 const DIFF_THRESHOLD = 0.01;
 const SETTLE_MS = 100;
-const POSITIONING = '这是 smoke benchmark（冒烟级小基准），不是行业基准：夹具只有 6 个、页面刻意简化，'
+const POSITIONING = '这是 smoke benchmark（冒烟级小基准），不是行业基准：夹具 12 个、页面刻意简化，'
   + '只验证验收闭环在已知答案上判得准不准，不代表真实项目的视觉验收覆盖率。';
 const STYLE_TOGGLE_REPEATS = 3;
 const STYLE_TOGGLE_NOTE = '单机一次运行估算（同一进程内重复取中位数），不是统计基准；数字随机器负载波动，'

@@ -10,3 +10,4 @@ runs/
 *.tmp
 .agent-teams/
 .tmp-*
+coverage/

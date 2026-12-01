@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<title>bench 10 · nav shell（间距被放大）</title>
+<style>
+  /* fail 夹具：相对 07-nav-shell 放大侧栏/内容内边距、导航项高度与间距、缩小空态卡片；design.png 仍是 07 的原版截图。 */
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: #f8fafc; }
+  body { width: 320px; height: 240px; overflow: hidden; display: flex; }
+  .sidebar { width: 72px; height: 240px; background: #0f172a; padding: 16px; }
+  .brand { width: 24px; height: 24px; background: #38bdf8; margin-bottom: 20px; }
+  .nav-item { width: 48px; height: 28px; background: #1e293b; margin-bottom: 12px; }
+  .nav-item.active { background: #2563eb; }
+  .shell { width: 248px; height: 240px; }
+  .topbar { height: 40px; background: #ffffff; border-bottom: 1px solid #e2e8f0; padding: 0 16px; display: flex; align-items: center; }
+  .crumb { width: 80px; height: 12px; background: #cbd5e1; }
+  .content { padding: 16px; }
+  .empty { width: 216px; height: 152px; background: #ffffff; border: 1px solid #e2e8f0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; }
+  .empty-icon { width: 24px; height: 24px; background: #e2e8f0; }
+  .empty-line { width: 96px; height: 8px; background: #cbd5e1; }
+  .empty-action { width: 72px; height: 20px; background: #2563eb; }
+</style>
+</head>
+<body>
+  <div class="sidebar">
+    <div class="brand"></div>
+    <div class="nav-item"></div>
+    <div class="nav-item active"></div>
+    <div class="nav-item"></div>
+  </div>
+  <div class="shell">
+    <div class="topbar"><div class="crumb"></div></div>
+    <div class="content">
+      <div class="empty">
+        <div class="empty-icon"></div>
+        <div class="empty-line"></div>
+        <div class="empty-action"></div>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

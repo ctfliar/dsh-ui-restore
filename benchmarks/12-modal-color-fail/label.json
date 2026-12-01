@@ -1,0 +1,4 @@
+{
+  "expected": "fail",
+  "reason": "variant 把遮罩（#0f172a→#7f1d1d）、弹窗标题栏、校验错误边框/说明（#dc2626→#f97316）、错误徽标和提交按钮改成红黄系，design 与契约仍是原版；diff 与探针都应判 fail。"
+}

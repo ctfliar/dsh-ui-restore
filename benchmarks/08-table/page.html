@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<title>bench 08 · table（数据表格）</title>
+<style>
+  /* 纯色块、整数像素布局、无文本/无字体/无外链：保证跨机器截图逐像素可重复。 */
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: #ffffff; }
+  body { width: 320px; height: 240px; overflow: hidden; padding: 12px; }
+  .table-card { width: 296px; height: 210px; background: #ffffff; border: 1px solid #e2e8f0; }
+  .table-head { display: flex; align-items: center; gap: 8px; height: 36px; background: #f8fafc; border-bottom: 1px solid #e2e8f0; padding: 0 12px; }
+  .col-name { width: 88px; height: 8px; background: #cbd5e1; }
+  .col { width: 48px; height: 8px; background: #cbd5e1; }
+  .col-end { margin-left: auto; }
+  .table-row { display: flex; align-items: center; gap: 8px; height: 43px; background: #ffffff; border-bottom: 1px solid #e2e8f0; padding: 0 12px; }
+  .cell-name { width: 88px; height: 12px; background: #cbd5e1; }
+  .cell-status { width: 56px; height: 20px; background: #dcfce7; }
+  .cell-status.warn { background: #fef3c7; }
+  .cell-status.err { background: #fee2e2; }
+  .cell-status.idle { background: #f1f5f9; }
+  .cell-action { width: 32px; height: 12px; background: #e2e8f0; margin-left: auto; }
+</style>
+</head>
+<body>
+  <div class="table-card">
+    <div class="table-head">
+      <div class="col-name"></div>
+      <div class="col"></div>
+      <div class="col col-end"></div>
+    </div>
+    <div class="table-row"><div class="cell-name"></div><div class="cell-status"></div><div class="cell-action"></div></div>
+    <div class="table-row"><div class="cell-name"></div><div class="cell-status warn"></div><div class="cell-action"></div></div>
+    <div class="table-row"><div class="cell-name"></div><div class="cell-status err"></div><div class="cell-action"></div></div>
+    <div class="table-row"><div class="cell-name"></div><div class="cell-status idle"></div><div class="cell-action"></div></div>
+  </div>
+</body>
+</html>

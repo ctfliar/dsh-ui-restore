@@ -1,0 +1,102 @@
+{
+  "version": 1,
+  "name": "bench-11-table-missing-fail",
+  "viewport": { "width": 320, "height": 240, "dpr": 1 },
+  "tolerance": { "length": 0.5, "number": 0.01, "color": 0 },
+  "notes": "fail 夹具：复用 08-table 的契约（原版列宽/行高），页面收窄名称列 88→72、加高行高 43→47、压低表头 36→32 并删除第 4 行（cell-status.idle 缺失），diff 与探针都应判 fail。",
+  "elements": [
+    {
+      "selector": ".table-card",
+      "label": "表格卡片",
+      "properties": {
+        "width": "296px",
+        "height": "210px",
+        "backgroundColor": "#ffffff",
+        "borderColor": "#e2e8f0"
+      }
+    },
+    {
+      "selector": ".table-head",
+      "label": "表头",
+      "properties": {
+        "height": "36px",
+        "backgroundColor": "#f8fafc",
+        "borderBottomColor": "#e2e8f0"
+      }
+    },
+    {
+      "selector": ".col-name",
+      "label": "名称列标题",
+      "properties": {
+        "width": "88px",
+        "height": "8px",
+        "backgroundColor": "#cbd5e1"
+      }
+    },
+    {
+      "selector": ".col",
+      "label": "状态列标题",
+      "properties": {
+        "width": "48px",
+        "height": "8px"
+      }
+    },
+    {
+      "selector": ".table-row",
+      "label": "表格行",
+      "properties": {
+        "height": "43px",
+        "backgroundColor": "#ffffff",
+        "borderBottomColor": "#e2e8f0"
+      }
+    },
+    {
+      "selector": ".cell-name",
+      "label": "名称单元格",
+      "properties": {
+        "width": "88px",
+        "height": "12px",
+        "backgroundColor": "#cbd5e1"
+      }
+    },
+    {
+      "selector": ".cell-status",
+      "label": "成功状态徽标",
+      "properties": {
+        "width": "56px",
+        "height": "20px",
+        "backgroundColor": "#dcfce7"
+      }
+    },
+    {
+      "selector": ".cell-status.warn",
+      "label": "警告状态徽标",
+      "properties": {
+        "backgroundColor": "#fef3c7"
+      }
+    },
+    {
+      "selector": ".cell-status.err",
+      "label": "错误状态徽标",
+      "properties": {
+        "backgroundColor": "#fee2e2"
+      }
+    },
+    {
+      "selector": ".cell-status.idle",
+      "label": "空闲状态徽标（11 中缺失）",
+      "properties": {
+        "backgroundColor": "#f1f5f9"
+      }
+    },
+    {
+      "selector": ".cell-action",
+      "label": "行操作色块",
+      "properties": {
+        "width": "32px",
+        "height": "12px",
+        "backgroundColor": "#e2e8f0"
+      }
+    }
+  ]
+}

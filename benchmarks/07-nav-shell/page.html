@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<title>bench 07 · nav shell（导航 + 空态）</title>
+<style>
+  /* 纯色块、整数像素布局、无文本/无字体/无外链：保证跨机器截图逐像素可重复。 */
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: #f8fafc; }
+  body { width: 320px; height: 240px; overflow: hidden; display: flex; }
+  .sidebar { width: 72px; height: 240px; background: #0f172a; padding: 12px; }
+  .brand { width: 24px; height: 24px; background: #38bdf8; margin-bottom: 16px; }
+  .nav-item { width: 48px; height: 24px; background: #1e293b; margin-bottom: 8px; }
+  .nav-item.active { background: #2563eb; }
+  .shell { width: 248px; height: 240px; }
+  .topbar { height: 40px; background: #ffffff; border-bottom: 1px solid #e2e8f0; padding: 0 12px; display: flex; align-items: center; }
+  .crumb { width: 80px; height: 12px; background: #cbd5e1; }
+  .content { padding: 12px; }
+  .empty { width: 224px; height: 176px; background: #ffffff; border: 1px solid #e2e8f0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; }
+  .empty-icon { width: 24px; height: 24px; background: #e2e8f0; }
+  .empty-line { width: 96px; height: 8px; background: #cbd5e1; }
+  .empty-action { width: 72px; height: 24px; background: #2563eb; }
+</style>
+</head>
+<body>
+  <div class="sidebar">
+    <div class="brand"></div>
+    <div class="nav-item"></div>
+    <div class="nav-item active"></div>
+    <div class="nav-item"></div>
+  </div>
+  <div class="shell">
+    <div class="topbar"><div class="crumb"></div></div>
+    <div class="content">
+      <div class="empty">
+        <div class="empty-icon"></div>
+        <div class="empty-line"></div>
+        <div class="empty-action"></div>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

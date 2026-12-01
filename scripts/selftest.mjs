@@ -37,10 +37,11 @@ import {
 import { auditExpressionSource, buildAuditResult, buildSpecResult, runProbe } from '../lib/probe.js';
 import { capturePage, launchBrowser, withPage } from '../lib/browser.js';
 import { ensureDir, assertWorkspacePath, mergeMeta, profileSummary, readMeta, sha256File, writeJsonFile } from '../lib/paths.js';
+import { designPackageHash, readDesignPackage, validateDesignReview } from '../lib/review.js';
+import { computeReviewHash, runCli as reviewHashCli } from '../scripts/review-hash.mjs';
 import { SKILL_FILE, readBundledSkill, registerBundledSkill } from '../lib/skill.js';
 import {
   ENDPOINT_ENV,
-  buildUiSpec,
   collectTreeNodes,
   convert as convertPaper,
   extractToolPayload,
@@ -118,7 +119,7 @@ function assertXmlWellFormed(xml, label) {
     if (raw.startsWith('</')) {
       const open = stack.pop();
       assertEqual(open, name, `${label} 标签未闭合：</${name}> 对 <${open}>`);
-    } else if (!/\/>$/.test(raw)) {
+    } else if (!raw.endsWith('/>')) {
       if (stack.length === 0) roots += 1;
       stack.push(name);
     } else if (stack.length === 0) {
@@ -1860,7 +1861,7 @@ async function coreSuite() {
     const profileDir = join(baseDir, 'ui-restore-profiles');
     ensureDir(profileDir);
     const shotPath = writePng(join(runDir, 'shot.png'), makeDemoPng({ color: [220, 38, 38, 255] }));
-    const baselinePath = writePng(join(runDir, 'style-baseline.png'), makeDemoPng());
+    writePng(join(runDir, 'style-baseline.png'), makeDemoPng());
     writeJsonFile(join(profileDir, 'style-baseline.json'), {
       id: 'style-baseline',
       label: 'Style baseline',
@@ -3350,6 +3351,254 @@ async function coreSuite() {
     const cjk = /[\u4e00-\u9fff]/;
     assert(!cjk.test(enHtml), `英文 stale 告警报告 HTML 不应含中文；首个：${enHtml.match(cjk)?.[0] ?? ''}`);
     assert(!cjk.test(enMarkdown), `英文 stale 告警报告 Markdown 不应含中文；首个：${enMarkdown.match(cjk)?.[0] ?? ''}`);
+  });
+
+  // ---- 设计评审门（designHash + reviewer） --------------------------------
+
+  await test('设计包哈希：同目录两次一致、改一字节变化、review/ 不参与、路径不过界', () => {
+    const designDir = join(baseDir, 'review-hash-design');
+    ensureDir(join(designDir, 'assets'));
+    writeFileSync(join(designDir, 'design.json'), JSON.stringify({ id: 'demo', colors: ['#ffffff'] }));
+    writeFileSync(join(designDir, 'assets', 'tokens.json'), JSON.stringify({ spacing: [4, 8, 16] }));
+    writeFileSync(join(designDir, 'assets', 'bytes.bin'), Buffer.from([0, 1, 2, 255, 10, 13]));
+
+    const first = designPackageHash(designDir, { cwd: baseDir });
+    const second = designPackageHash(designDir, { cwd: baseDir });
+    assertEqual(first.length, 64, '设计包哈希应为 64 位十六进制');
+    assertEqual(first, second, '同一设计包两次哈希必须一致');
+    const pkg = readDesignPackage(designDir, { cwd: baseDir });
+    assertEqual(pkg.fileCount, 3, '设计包文件数应为 3');
+    assertEqual(pkg.files.map((file) => file.path).join(','), 'assets/bytes.bin,assets/tokens.json,design.json', '文件应按相对路径排序');
+
+    // review/ 是评审产物，不属于设计依据：加不加都不改变哈希。
+    ensureDir(join(designDir, 'review'));
+    writeFileSync(join(designDir, 'review', 'design-review.json'), JSON.stringify({ verdict: 'pass' }));
+    assertEqual(designPackageHash(designDir, { cwd: baseDir }), first, 'review/ 目录不应参与设计包哈希');
+
+    // 改一个字节：哈希必须变。
+    writeFileSync(join(designDir, 'assets', 'tokens.json'), JSON.stringify({ spacing: [4, 8, 17] }));
+    const changed = designPackageHash(designDir, { cwd: baseDir });
+    assert(changed !== first, '改一个字节后设计包哈希必须变化');
+
+    // 路径边界：设计包目录必须在工作区内。
+    assertThrows(
+      () => designPackageHash(join(baseDir, '..'), { cwd: baseDir }),
+      /超出工作区/,
+      '工作区外的设计包目录应被拒绝',
+    );
+  });
+
+  await test('设计评审校验：有效 / 哈希不匹配 / 缺失 / 非法 verdict / 非法 JSON', () => {
+    const runDir = join(baseDir, 'review-validate-run');
+    const designDir = join(runDir, 'design');
+    ensureDir(join(runDir, 'review'));
+    ensureDir(designDir);
+    writeFileSync(join(designDir, 'design.json'), JSON.stringify({ id: 'demo' }));
+    writeFileSync(join(designDir, 'mock.html'), '<!doctype html><title>mock</title>');
+    const hash = designPackageHash(designDir, { cwd: baseDir });
+    const reviewFile = join(runDir, 'review', 'design-review.json');
+    const writeReview = (value) => writeFileSync(reviewFile, typeof value === 'string' ? value : JSON.stringify(value));
+
+    writeReview({
+      verdict: 'pass',
+      designHash: hash,
+      reviewer: { sessionId: 'sess-review-1', cwd: 'D:/ws/demo', at: '2026-12-01T10:00:00.000Z' },
+      findings: [],
+    });
+    const valid = validateDesignReview({ runDir, designDir, cwd: baseDir });
+    assertEqual(valid.valid, true, '有效评审应通过校验');
+    assertEqual(valid.reason, '', '有效评审不应带失败原因');
+    assertEqual(valid.designHash, hash, '应回显评审记录的 designHash');
+    assertEqual(valid.actualHash, hash, '实际哈希应与评审记录一致');
+    assertEqual(valid.verdict, 'pass', '应回显 verdict');
+    assertEqual(valid.reviewer?.sessionId, 'sess-review-1', '应回显 reviewer.sessionId');
+    assertEqual(valid.reviewedAt, '2026-12-01T10:00:00.000Z', '应回显评审时间');
+    assertEqual(valid.fileCount, 2, '应记录参与哈希的文件数');
+    assert(valid.review && valid.review.findings.length === 0, '应保留评审原文');
+
+    // 评审后改设计包：哈希不匹配 → invalid，但不抛错。
+    writeFileSync(join(designDir, 'design.json'), JSON.stringify({ id: 'demo-tampered' }));
+    const mismatch = validateDesignReview({ runDir, designDir, cwd: baseDir });
+    assertEqual(mismatch.valid, false, '设计包改动后评审应失效');
+    assertEqual(mismatch.designHash, hash, '仍应回显评审记录的旧哈希');
+    assert(mismatch.actualHash && mismatch.actualHash !== hash, '实际哈希应随设计包变化');
+    assert(/哈希不匹配/.test(mismatch.reason), '原因应指出哈希不匹配');
+    writeFileSync(join(designDir, 'design.json'), JSON.stringify({ id: 'demo' }));
+
+    // verdict 只接受 pass / needs_revision / reject。
+    writeReview({ verdict: 'blocked', designHash: hash });
+    const badVerdict = validateDesignReview({ runDir, designDir, cwd: baseDir });
+    assertEqual(badVerdict.valid, false, '非法 verdict 应判 invalid');
+    assert(/verdict/.test(badVerdict.reason), '原因应指出 verdict 非法');
+
+    // 缺 designHash：无效，并提示先跑 review-hash。
+    writeReview({ verdict: 'pass' });
+    const missingHash = validateDesignReview({ runDir, designDir, cwd: baseDir });
+    assertEqual(missingHash.valid, false, '缺 designHash 应判 invalid');
+    assert(/designHash/.test(missingHash.reason), '原因应指出缺 designHash');
+
+    // 非法 JSON：无效，不抛错。
+    writeReview('{not-json');
+    const badJson = validateDesignReview({ runDir, designDir, cwd: baseDir });
+    assertEqual(badJson.valid, false, '非法 JSON 应判 invalid');
+    assert(/JSON/.test(badJson.reason), '原因应指出 JSON 非法');
+
+    // 评审文件缺失：无效，不抛错。
+    const missingRun = join(baseDir, 'review-validate-missing');
+    ensureDir(join(missingRun, 'design'));
+    writeFileSync(join(missingRun, 'design', 'design.json'), '{}');
+    const missing = validateDesignReview({
+      runDir: missingRun,
+      designDir: join(missingRun, 'design'),
+      cwd: baseDir,
+    });
+    assertEqual(missing.valid, false, '缺评审文件应判 invalid');
+    assert(/不存在/.test(missing.reason), '原因应指出评审文件不存在');
+
+    // reviewer 字段类型不对：无效。
+    writeReview({ verdict: 'pass', designHash: hash, reviewer: 'someone' });
+    const badReviewer = validateDesignReview({ runDir, designDir, cwd: baseDir });
+    assertEqual(badReviewer.valid, false, 'reviewer 非对象应判 invalid');
+    assert(/reviewer/.test(badReviewer.reason), '原因应指出 reviewer 非法');
+  });
+
+  await test('review-hash 脚本：输出设计包哈希与文件数，路径过工作区断言', () => {
+    const runDir = join(baseDir, 'review-hash-script-run');
+    const designDir = join(runDir, 'design');
+    ensureDir(designDir);
+    writeFileSync(join(designDir, 'design.json'), '{"id":"cli"}');
+    writeFileSync(join(designDir, 'ui-spec.json'), '{"version":1}');
+
+    const result = computeReviewHash({ cwd: baseDir, run: 'review-hash-script-run' });
+    assertEqual(result.designDir, designDir, '--run 应解析到 <run>/design');
+    assertEqual(result.designHash, designPackageHash(designDir, { cwd: baseDir }), '脚本哈希应与库函数一致');
+    assertEqual(result.fileCount, 2, '脚本应报告文件数');
+    assertEqual(result.reviewPath, join(runDir, 'review', 'design-review.json'), '应给出应写的评审文件路径');
+
+    // CLI 会打印用法/错误；测试里静音，避免污染 selftest 输出。
+    const silentCli = (argv) => {
+      const log = console.log;
+      const error = console.error;
+      console.log = () => {};
+      console.error = () => {};
+      try {
+        return reviewHashCli(argv);
+      } finally {
+        console.log = log;
+        console.error = error;
+      }
+    };
+    assertEqual(silentCli(['--help']), 0, '--help 应退出 0');
+    assertEqual(silentCli(['--cwd', baseDir, '--design', '..']), 1, '工作区外设计包应退出 1');
+    assertEqual(silentCli(['--cwd', baseDir]), 1, '缺 --design/--run 应退出 1');
+  });
+
+  await test('ui_report 设计评审段：有评审才显示，改设计包后变 invalid，pass 语义不变', () => {
+    const runDir = join(baseDir, 'review-report-run');
+    const designDir = join(runDir, 'design');
+    ensureDir(designDir);
+    writeFileSync(join(designDir, 'design.json'), JSON.stringify({ id: 'report-demo' }));
+    writeFileSync(join(designDir, 'ui-spec.json'), JSON.stringify({ version: 1 }));
+    writePng(join(runDir, 'design.png'), makeDemoPng());
+    writePng(join(runDir, 'shot.png'), makeDemoPng());
+    writeJsonFile(join(runDir, 'diff.json'), {
+      tool: 'dsh-ui-restore',
+      version: '0.1.0',
+      generatedAt: new Date().toISOString(),
+      score: 0.97,
+      diffRatio: 0.03,
+      threshold: 0.05,
+      tolerance: 24,
+      regions: [],
+    });
+
+    // 没有评审文件：报告不显示「设计评审」段，也不出现锚点。
+    const withoutReview = buildReport({ run: runDir, cwd: baseDir, locale: 'zh' });
+    const noReviewHtml = readFileSync(withoutReview.htmlPath, 'utf8');
+    const noReviewMarkdown = readFileSync(withoutReview.markdownPath, 'utf8');
+    assertEqual(withoutReview.review, undefined, '没有评审文件时不应返回 review');
+    assert(!noReviewHtml.includes('设计评审'), '没有评审文件时 HTML 不应有设计评审段');
+    assert(!noReviewMarkdown.includes('设计评审'), '没有评审文件时 Markdown 不应有设计评审段');
+    assert(!noReviewHtml.includes('id="review"'), '没有评审文件时不应有 review 锚点');
+
+    // 写一份有效评审（designHash 来自当前设计包）。
+    const hash = designPackageHash(designDir, { cwd: baseDir });
+    ensureDir(join(runDir, 'review'));
+    writeJsonFile(join(runDir, 'review', 'design-review.json'), {
+      verdict: 'pass',
+      designHash: hash,
+      reviewer: { sessionId: 'sess-design-review', cwd: 'D:/ws/demo', at: '2026-12-01T10:00:00.000Z' },
+      findings: [],
+    });
+    const validReport = buildReport({ run: runDir, cwd: baseDir, locale: 'zh' });
+    const validHtml = readFileSync(validReport.htmlPath, 'utf8');
+    const validMarkdown = readFileSync(validReport.markdownPath, 'utf8');
+    assertEqual(validReport.review.valid, true, '有效评审应进入报告模型');
+    assertEqual(validReport.review.verdict, 'pass', '报告模型应带 verdict');
+    assertEqual(validReport.review.reviewPath, 'review/design-review.json', '评审路径应为 run 内相对路径');
+    assert(validHtml.includes('设计评审') && validMarkdown.includes('设计评审'), '有效评审应输出设计评审段');
+    assert(validHtml.includes('id="review"'), '有效评审应有 review 锚点');
+    assert(validHtml.includes('与当前设计包一致') && validMarkdown.includes('与当前设计包一致'), '应显示哈希一致');
+    assert(validHtml.includes('sess-design-review') && validMarkdown.includes('sess-design-review'), '应显示 reviewer');
+    assert(validHtml.includes('评审时间') && validMarkdown.includes('评审时间'), '应显示评审时间');
+    assert(validHtml.includes('不等于评审正确'), '应声明哈希一致不等于评审正确');
+    assertEqual(validReport.summary.pass, true, '评审存在与否不改变 pass 判定');
+
+    const beforeMeta = readMeta(runDir);
+    assertEqual(beforeMeta.review?.valid, true, 'ui_report 应把评审摘要写进 meta');
+    assertEqual(beforeMeta.review?.designHash, hash, 'meta.review 应记录 designHash');
+
+    // 评审后改设计包：报告里的评审变 invalid 且显著提示，pass 仍按像素分数。
+    writeFileSync(join(designDir, 'design.json'), JSON.stringify({ id: 'report-demo-tampered' }));
+    const invalidReport = buildReport({ run: runDir, cwd: baseDir, locale: 'zh', out: join(runDir, 'report-invalid') });
+    const invalidHtml = readFileSync(invalidReport.htmlPath, 'utf8');
+    const invalidMarkdown = readFileSync(invalidReport.markdownPath, 'utf8');
+    assertEqual(invalidReport.review.valid, false, '改设计包后评审应 invalid');
+    assert(/哈希不匹配/.test(invalidReport.review.reason), 'invalid 原因应指出哈希不匹配');
+    assert(invalidHtml.includes('设计评审无效') && invalidMarkdown.includes('设计评审无效'), '无效评审应在两种报告里显著提示');
+    assert(invalidHtml.includes('与当前设计包不一致') && invalidMarkdown.includes('与当前设计包不一致'), '应显示哈希不一致');
+    assertEqual(invalidReport.summary.pass, true, '无效评审不改变 report.summary.pass');
+    assertEqual(invalidReport.summary.score, validReport.summary.score, '无效评审不改变像素分数');
+    const afterMeta = readMeta(runDir);
+    assertEqual(afterMeta.review?.valid, false, 'meta.review 应更新为 invalid');
+  });
+
+  await test('工具入口级：ui_report 返回 review 并写入 meta', async () => {
+    const module = await getToolEntryHarness();
+    const runDir = join(baseDir, 'tool-entry-review-run');
+    const designDir = join(runDir, 'design');
+    ensureDir(designDir);
+    writeFileSync(join(designDir, 'design.json'), JSON.stringify({ id: 'tool-entry-review' }));
+    writePng(join(runDir, 'design.png'), makeDemoPng());
+    writePng(join(runDir, 'shot.png'), makeDemoPng());
+    writeJsonFile(join(runDir, 'diff.json'), {
+      score: 0.98,
+      diffRatio: 0.02,
+      threshold: 0.05,
+      tolerance: 24,
+      regions: [],
+    });
+    const hash = designPackageHash(designDir, { cwd: baseDir });
+    ensureDir(join(runDir, 'review'));
+    writeJsonFile(join(runDir, 'review', 'design-review.json'), {
+      verdict: 'pass',
+      designHash: hash,
+      reviewer: { sessionId: 'sess-tool-review', at: '2026-12-01T10:00:00.000Z' },
+      findings: [],
+    });
+
+    const definitions = new Map();
+    module.apply({ tools: { register: (definition) => definitions.set(definition.name, definition) } }, {});
+    const exec = { agent: { session: { header: { cwd: baseDir } } } };
+    const output = await definitions.get('ui_report').execute({ run: runDir }, exec);
+    assert(output.review, 'ui_report 返回体应带 review');
+    assertEqual(output.review.valid, true, '返回体 review.valid');
+    assertEqual(output.review.verdict, 'pass', '返回体 review.verdict');
+    assertEqual(output.review.designHash, hash, '返回体 review.designHash');
+    assertEqual(output.summary.pass, true, 'pass 仍由像素分数决定');
+    const meta = readMeta(runDir);
+    assertEqual(meta.review?.valid, true, 'meta.review 应写入有效评审');
+    assertEqual(meta.review?.reviewer?.sessionId, 'sess-tool-review', 'meta.review 应保留 reviewer');
   });
 
   await test('run 元数据：meta.json 记录产物、档案与分数历史', () => {

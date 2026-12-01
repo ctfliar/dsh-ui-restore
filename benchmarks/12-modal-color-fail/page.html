@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<title>bench 12 · modal form（校验错误配色被改写）</title>
+<style>
+  /* fail 夹具：相对 09-modal-form 几何不变，只改写遮罩、弹窗标题栏、错误态与提交按钮配色；design.png 仍是 09 的原版截图。 */
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: #f1f5f9; }
+  body { width: 320px; height: 240px; overflow: hidden; }
+  .backdrop { width: 320px; height: 240px; background: #7f1d1d; padding-top: 24px; }
+  .dialog { width: 264px; height: 192px; margin: 0 auto; background: #ffffff; border: 1px solid #e2e8f0; }
+  .dialog-head { height: 34px; background: #fef2f2; border-bottom: 1px solid #e2e8f0; padding: 0 12px; display: flex; align-items: center; }
+  .dialog-title { width: 72px; height: 8px; background: #cbd5e1; }
+  .dialog-close { width: 12px; height: 12px; background: #cbd5e1; margin-left: auto; }
+  .dialog-body { height: 118px; padding: 12px; }
+  .field-label { width: 64px; height: 8px; background: #cbd5e1; margin-bottom: 6px; }
+  .field-error { width: 238px; height: 32px; background: #ffffff; border: 1px solid #f97316; margin-bottom: 6px; }
+  .error-line { width: 120px; height: 6px; background: #f97316; margin-bottom: 8px; }
+  .error-badge { width: 56px; height: 20px; background: #fef3c7; }
+  .dialog-foot { height: 38px; background: #ffffff; border-top: 1px solid #e2e8f0; padding: 0 12px; display: flex; align-items: center; gap: 8px; }
+  .btn-cancel { width: 64px; height: 24px; background: #e2e8f0; }
+  .btn-submit { width: 72px; height: 24px; background: #b91c1c; margin-left: auto; }
+</style>
+</head>
+<body>
+  <div class="backdrop">
+    <div class="dialog">
+      <div class="dialog-head"><div class="dialog-title"></div><div class="dialog-close"></div></div>
+      <div class="dialog-body">
+        <div class="field-label"></div>
+        <div class="field-error"></div>
+        <div class="error-line"></div>
+        <div class="error-badge"></div>
+      </div>
+      <div class="dialog-foot"><div class="btn-cancel"></div><div class="btn-submit"></div></div>
+    </div>
+  </div>
+</body>
+</html>
