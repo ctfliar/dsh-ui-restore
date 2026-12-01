@@ -14,6 +14,7 @@
 | 能力 | 入口 | 说明 |
 | --- | --- | --- |
 | 截图 | `ui_capture` | Playwright Chromium / 系统 Chrome / Edge；整页/元素；返回 PNG 路径与真实像素尺寸 |
+| Paper 素材导出 | `scripts/paper-export.mjs` | 把多层叠加的 frame 拍平成**单张** PNG/JPG/WebP/SVG（按 nodeId / name / 当前选中），用于直接上传，不再逐个导子图层 |
 | 像素差异 | `ui_diff` | 等比对齐到设计画布后逐像素比较；score、差异率、连通域、热力图、左右对照；纯 Node 无 native 依赖 |
 | 风格指标 | `ui_diff` / `ui_report` | 参考 vs 产出的色板、明度、饱和、边缘密度、填充率与风格分；写进 `diff.json` / `meta.json`，报告新增「风格指标」段；**只作证据，不改 `pass` 判定**。默认计算，`style: false` 可跳过（只省风格分析，不影响 `pass`） |
 | 样式探针 | `ui_probe` | 契约模式逐属性对比 `getComputedStyle`（`expected/actual/delta/severity`）；审计模式查溢出/硬编码色/字号间距/缺 alt/焦点/空态 |

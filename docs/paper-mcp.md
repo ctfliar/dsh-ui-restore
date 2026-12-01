@@ -146,3 +146,29 @@ Paper MCP 只能操作**当前已运行 Paper 里打开的那个文档**。同�
 - **手工**：按 `skills/ui-restore/SKILL.md` 第 3A 节的步骤逐步调用，把结果写进 ui-spec。
 
 两条路生成的 `selector` 都只是 `[data-node-id="…"]` 占位；画师需要映射到真实页面选择器并写进交接。
+
+## 7. 导出合成素材（图标/卡片）
+
+Paper 里的图标/卡片常由多层图片叠加（底卡 + 商品 + 装饰 + 文字）。**逐个导出子图层没有意义；
+导出父 frame 才会得到拍平后的单张合成图**，可直接上传。
+
+脚本：`scripts/paper-export.mjs`（依赖运行中的 Paper MCP；插件本体仍不连接 MCP）。
+
+```powershell
+# 按节点导出（推荐：在 Paper 里选中 frame，或从 get_children 拿 nodeId）
+node scripts/paper-export.mjs --fileId <fileId> --nodeId <frameId> --scale 3x --format png --out output/assets/icon.png
+
+# 按名称精确查找（重名时会列出来，改用 --nodeId）
+node scripts/paper-export.mjs --fileId <fileId> --name "宠物用品" --scale 2x
+
+# 导出 Paper 当前选中的 frame
+node scripts/paper-export.mjs --fileId <fileId> --selection --scale 2x
+```
+
+说明：
+
+- 支持 `png / jpg / webp / svg`；`--scale` 支持 `1x / 2x / 3x / 512w / 720p` 等（Paper 的原生语法）；
+- Paper 的 `export` 会先写到本地（通常在 `Downloads`），脚本再复制到 `--out`（必须位于工作区内），
+  源文件保留不删；
+- 名称匹配可能命中多个节点，优先用 `--nodeId` 或 `--selection` 避免歧义；
+- 只做图片；视频请用 Paper `export type=video`（mp4/webm）。

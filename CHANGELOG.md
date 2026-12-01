@@ -5,6 +5,26 @@
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-01
+
+### Added
+
+- **Paper 合成素材导出**（`scripts/paper-export.mjs`）：把 Paper 里多层叠加的 frame（底卡 + 商品 +
+  装饰 + 文字）**拍平成单张图**，用于直接上传，不再逐个导出子图层。支持按 `--nodeId`、`--name`
+  （`--contains` 模糊）或 `--selection`（Paper 当前选中）选择节点；`--scale` 支持 `1x/2x/3x/512w/720p`，
+  `--format` 支持 `png/jpg/webp/svg`；`--out` 过工作区边界断言，导出文件先落本地 Downloads 再复制到工作区。
+- `npm run paper:export`；`docs/paper-mcp.md` 第 7 节（用法、与逐个导出的区别、名称歧义处理）；
+  README 能力表补充。
+
+### Notes
+
+- 该脚本是**可选工具**，依赖运行中的 Paper MCP；插件本体的四个 `ui_*` 工具仍不连接 MCP。
+- 实测：第 3 页「宠物用品」图块 frame 导出 3x → 588×714 PNG（卡 + 商品 + 标签合成为一张）。
+
+### Tests
+
+- `lint` 0；`check` 通过（含 `paper-export.mjs`）；`selftest` 69 PASS。
+
 ## [0.8.0] - 2026-12-01
 
 ### Added
