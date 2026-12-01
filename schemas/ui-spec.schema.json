@@ -148,6 +148,43 @@
                 { "type": "string" }
               ]
             }
+          },
+          "expect": {
+            "type": "object",
+            "description": "几何断言（全部可选，缺省不检查）：在真实布局上用 getBoundingClientRect / getComputedStyle / 祖先 overflow 验证。任一失败会出现在 ui_probe 的 geometry 列表，并给出 selector / check / expected / actual / reason。",
+            "additionalProperties": false,
+            "properties": {
+              "bbox": {
+                "type": "object",
+                "description": "getBoundingClientRect 尺寸比对；tolerance 缺省 1px。",
+                "additionalProperties": false,
+                "required": ["width", "height"],
+                "properties": {
+                  "width": { "type": "number", "minimum": 0 },
+                  "height": { "type": "number", "minimum": 0 },
+                  "tolerance": { "type": "number", "minimum": 0, "default": 1 }
+                }
+              },
+              "withinViewport": {
+                "type": "boolean",
+                "description": "true：元素矩形完全在视口内（允许 0.5px 误差）。"
+              },
+              "noOverlap": {
+                "description": "与一个或多个目标元素矩形不相交（相交面积 > 0.01px² 判失败）；字符串或非空字符串数组。",
+                "oneOf": [
+                  { "type": "string", "minLength": 1 },
+                  { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } }
+                ]
+              },
+              "notClipped": {
+                "type": "boolean",
+                "description": "true：元素矩形未被 overflow hidden/auto/scroll/clip 祖先裁剪。"
+              },
+              "visible": {
+                "type": "boolean",
+                "description": "true：display/visibility/opacity 与矩形面积均可见。"
+              }
+            }
           }
         }
       }

@@ -23,7 +23,7 @@ import jpeg from 'jpeg-js';
 
 import { decodePng, diffImages, encodePng, readPngSize } from '../lib/diff.js';
 import { decodeImage, readImageSize, sniffImageFormat } from '../lib/image.js';
-import { analyzeStyle, compareStyles } from '../lib/style.js';
+import { analyzeStyle, compareStyleAnalyses, compareStyles } from '../lib/style.js';
 import { UiSpecError, compareElementStyles, readSpecSource, validateSpec } from '../lib/spec.js';
 import { DEFAULT_PROFILE, loadProfile, normalizeProfile } from '../lib/profile.js';
 import { buildReport } from '../lib/report.js';
@@ -658,6 +658,123 @@ async function coreSuite() {
     assertThrows(() => validateSpec({ elements: [{ selector: '', properties: { color: '#fff' } }] }), /selector/, '空选择器');
   });
 
+  await test('ui-spec 几何断言：schema 定义与 expect 校验（缺省不检查）', () => {
+    // schema 自身可解析，且 expect 字段声明与运行时校验一致。
+    const schema = JSON.parse(readFileSync(join(ROOT, 'schemas', 'ui-spec.schema.json'), 'utf8'));
+    const elementSchema = schema.properties.elements.items;
+    assertEqual(elementSchema.additionalProperties, false, '元素不允许未知字段');
+    const expectSchema = elementSchema.properties.expect;
+    assert(expectSchema, 'schema 应声明 expect');
+    assertEqual(expectSchema.additionalProperties, false, 'expect 不允许未知字段');
+    for (const key of ['bbox', 'withinViewport', 'noOverlap', 'notClipped', 'visible']) {
+      assert(expectSchema.properties[key], `schema 应声明 expect.${key}`);
+    }
+    assertEqual(JSON.stringify(expectSchema.properties.bbox.required), JSON.stringify(['width', 'height']), 'bbox 必填 width/height');
+    assertEqual(expectSchema.properties.bbox.properties.tolerance.default, 1, 'bbox tolerance 默认 1px');
+    assertEqual(expectSchema.properties.noOverlap.oneOf.length, 2, 'noOverlap 支持字符串与数组');
+    assertEqual(expectSchema.properties.withinViewport.type, 'boolean', 'withinViewport 是布尔');
+
+    const spec = validateSpec({
+      elements: [
+        {
+          selector: '.ok',
+          properties: { position: 'absolute' },
+          expect: {
+            bbox: { width: 120, height: 40 },
+            withinViewport: true,
+            noOverlap: '.neighbor',
+            notClipped: true,
+            visible: true,
+          },
+        },
+        { selector: '.plain', properties: { color: '#fff' } },
+      ],
+    });
+    assertEqual(spec.elements[0].expect.bbox.tolerance, 1, 'bbox 容差缺省 1px');
+    assertEqual(JSON.stringify(spec.elements[0].expect.noOverlap), JSON.stringify(['.neighbor']), 'noOverlap 归一化为数组');
+    assert(!Object.prototype.hasOwnProperty.call(spec.elements[1], 'expect'), '未声明 expect 时不应凭空添加字段');
+
+    assertThrows(
+      () => validateSpec({ elements: [{ selector: '.x', properties: { color: '#fff' }, expect: { unknown: true } }] }),
+      /expect\.unknown/,
+      '未知几何字段',
+    );
+    assertThrows(
+      () => validateSpec({ elements: [{ selector: '.x', properties: { color: '#fff' }, expect: { bbox: { width: 10 } } }] }),
+      /bbox\.height/,
+      'bbox 缺 height',
+    );
+    assertThrows(
+      () => validateSpec({ elements: [{ selector: '.x', properties: { color: '#fff' }, expect: { bbox: { width: -1, height: 10 } } }] }),
+      /bbox\.width/,
+      'bbox 负宽度',
+    );
+    assertThrows(
+      () => validateSpec({ elements: [{ selector: '.x', properties: { color: '#fff' }, expect: { visible: 'yes' } }] }),
+      /expect\.visible/,
+      'visible 非布尔',
+    );
+    assertThrows(
+      () => validateSpec({ elements: [{ selector: '.x', properties: { color: '#fff' }, expect: { noOverlap: [] } }] }),
+      /noOverlap/,
+      'noOverlap 空数组',
+    );
+  });
+
+  await test('几何断言：失败项进入 geometry，通过项与未声明项不产生误报', () => {
+    const spec = validateSpec({
+      elements: [
+        { selector: '.ok', label: '正常', properties: { color: '#fff' }, expect: { visible: true, bbox: { width: 120, height: 40 } } },
+        { selector: '.bad', label: '越界', properties: { color: '#fff' }, expect: { withinViewport: true, visible: true } },
+        { selector: '.plain', label: '未声明几何', properties: { color: '#fff' } },
+        { selector: '.missing', label: '缺失', properties: { color: '#fff' }, expect: { visible: true } },
+      ],
+    });
+    const result = buildSpecResult(
+      {
+        url: 'file:///fake/geometry.html',
+        title: 'geometry',
+        entries: [
+          {
+            selector: '.ok',
+            found: true,
+            styles: { color: 'rgb(255, 255, 255)' },
+            rect: { x: 20, y: 20, width: 120, height: 40 },
+            geometry: [
+              { check: 'bbox', pass: true, expected: 'width 120px × height 40px', actual: 'width 120px × height 40px', reason: '' },
+              { check: 'visible', pass: true, expected: '可见', actual: '可见', reason: '' },
+            ],
+          },
+          {
+            selector: '.bad',
+            found: true,
+            styles: { color: 'rgb(255, 255, 255)' },
+            rect: { x: 1500, y: 40, width: 120, height: 40 },
+            geometry: [
+              { check: 'withinViewport', pass: false, expected: '矩形完全位于视口内', actual: 'right 1620', reason: '右侧超出 180px' },
+              { check: 'visible', pass: true, expected: '可见', actual: '可见', reason: '' },
+            ],
+          },
+          { selector: '.plain', found: true, styles: { color: 'rgb(255, 255, 255)' }, rect: { x: 0, y: 0, width: 10, height: 10 } },
+          { selector: '.missing', found: false, styles: {} },
+        ],
+      },
+      spec,
+      { width: 1440, height: 900, dpr: 1 },
+    );
+    assertEqual(result.checks.length, 3, '命中的元素都应做属性比较（缺失选择器只记 miss）');
+    assertEqual(result.summary.failed, 0, '几何失败不改变原有属性检查 summary');
+    assertEqual(result.geometry.length, 1, 'geometry 只收失败项');
+    const [failure] = result.geometry;
+    assertEqual(failure.selector, '.bad', '失败项 selector');
+    assertEqual(failure.check, 'withinViewport', '失败项 check');
+    assert(failure.expected && failure.actual && failure.reason, '失败项应带 expected/actual/reason');
+    assert(!result.geometry.some((item) => item.selector === '.ok' || item.selector === '.plain'), '通过项/未声明项不应出现在 geometry');
+    assertEqual(result.selectorMisses.length, 1, '缺少 selector 仍走 selectorMisses');
+    assertEqual(result.selectorMisses[0].selector, '.missing', 'selectorMiss 记录选择器');
+    assertEqual(result.geometry[0].selector, failure.selector, 'geometry 与 selectorMiss 互不干扰');
+  });
+
   await test('属性比较：expected/actual/delta/severity 正确', () => {
     const checks = compareElementStyles(
       {
@@ -823,6 +940,80 @@ async function coreSuite() {
     assertEqual(calls[2].height, 900, '未给 height 时仍取档案');
   });
 
+  await test('工具入口级：ui_probe 返回摘要含几何断言 checked/failed 与失败明细', async () => {
+    const module = await getToolEntryHarness();
+    const spec = {
+      name: 'geometry-summary',
+      elements: [
+        { selector: '.ok', label: '正常', properties: { color: '#ffffff' }, expect: { visible: true, bbox: { width: 120, height: 40 } } },
+        { selector: '.bad', label: '重叠', properties: { color: '#ffffff' }, expect: { visible: true, noOverlap: ['.other'] } },
+        { selector: '.plain', properties: { color: '#ffffff' } },
+      ],
+    };
+    const geometryFailure = {
+      selector: '.bad',
+      label: '重叠',
+      check: 'noOverlap',
+      expected: '与 .other 的矩形不相交（相交面积 ≤ 0.01px²）',
+      actual: '相交 40px × 12px = 480px²',
+      reason: '与 .other 重叠 480px²',
+    };
+    let geometry = [geometryFailure];
+    const fakeResult = (options) => ({
+      mode: 'spec',
+      url: options.url,
+      title: 'fake',
+      viewport: { width: options.width, height: options.height, dpr: options.dpr },
+      spec: { name: spec.name, path: options.specPath ?? '', elements: spec.elements.length },
+      checks: [],
+      selectorMisses: [],
+      rects: {},
+      geometry,
+      summary: { total: 0, passed: 0, failed: 0, high: 0, medium: 0, low: 0, selectorMisses: 0 },
+    });
+    const definitions = new Map();
+    module.apply(
+      { tools: { register: (definition) => definitions.set(definition.name, definition) } },
+      { runRoot: 'runs' },
+      { runProbe: async (options) => fakeResult(options) },
+    );
+    const probe = definitions.get('ui_probe');
+    const exec = { agent: { session: { header: { cwd: baseDir } } } };
+    const outDir = join(baseDir, 'tool-entry-geometry');
+    ensureDir(outDir);
+
+    const failed = await probe.execute({
+      url: 'file:///fake/geometry.html',
+      expected: spec,
+      out: join(outDir, 'probe.json'),
+    }, exec);
+    // .ok：visible + bbox；.bad：visible + noOverlap；.plain 未声明：合计 4 项。
+    assertEqual(failed.geometry.checked, 4, 'geometry.checked 应按 spec 声明的几何检查计数');
+    assertEqual(failed.geometry.failed, 1, 'geometry.failed 应等于失败项数');
+    assertEqual(failed.geometry.failures.length, 1, 'geometry.failures 应带失败明细');
+    assertEqual(failed.geometry.failures[0].selector, '.bad', '失败明细 selector');
+    assertEqual(failed.geometry.failures[0].check, 'noOverlap', '失败明细 check');
+    assert(failed.geometry.failures[0].expected && failed.geometry.failures[0].actual && failed.geometry.failures[0].reason, '失败明细应带 expected/actual/reason');
+    assertEqual(failed.summary.failed, 0, '几何失败不改变原有属性检查 summary');
+
+    // probe.json 结构保持 t1 语义：geometry 仍是完整失败数组，而不是工具返回的摘要对象。
+    const probeJson = JSON.parse(readFileSync(join(outDir, 'probe.json'), 'utf8'));
+    assert(Array.isArray(probeJson.geometry), 'probe.json 的 geometry 应保持数组结构');
+    assertEqual(probeJson.geometry.length, 1, 'probe.json 的 geometry 仍收完整失败项');
+    assertEqual(probeJson.geometry[0].check, 'noOverlap', 'probe.json 失败项字段不变');
+
+    // 无几何失败：checked 仍有值、failed=0。
+    geometry = [];
+    const passed = await probe.execute({
+      url: 'file:///fake/geometry.html',
+      expected: spec,
+      out: join(outDir, 'probe-pass.json'),
+    }, exec);
+    assertEqual(passed.geometry.checked, 4, '无失败时 checked 仍应有值');
+    assertEqual(passed.geometry.failed, 0, '无失败时 failed=0');
+    assertEqual(passed.geometry.failures.length, 0, '无失败时 failures 为空');
+  });
+
   await test('工具入口级：非法 ui-spec 在起浏览器前报错，且不进入 runProbe', async () => {
     const module = await getToolEntryHarness();
     const calls = [];
@@ -945,6 +1136,156 @@ async function coreSuite() {
     assert(!/src="https?:/i.test(html) && !/href="https?:/i.test(html), '风格指标段不应引入外链');
     assert(!/data:image/i.test(html), '风格指标段不应内嵌 base64');
     assertEqual(report.summary.pass, true, '报告判定仍由像素分数决定');
+  });
+
+  await test('工具入口级：ui_diff style 默认计算，style=false 跳过风格指标且 pass 不变', async () => {
+    const module = await getToolEntryHarness();
+    const onRun = join(baseDir, 'tool-entry-style-toggle-on');
+    const offRun = join(baseDir, 'tool-entry-style-toggle-off');
+    ensureDir(onRun);
+    ensureDir(offRun);
+    const designPath = writePng(join(baseDir, 'style-toggle-design.png'), makeDemoPng());
+    const shotPath = writePng(join(baseDir, 'style-toggle-shot.png'), makeDemoPng({ color: [220, 38, 38, 255] }));
+    let styleCalls = 0;
+    let compareCalls = 0;
+    const definitions = new Map();
+    module.apply(
+      { tools: { register: (definition) => definitions.set(definition.name, definition) } },
+      {},
+      {
+        analyzeStyle: (buffer) => {
+          styleCalls += 1;
+          return analyzeStyle(buffer);
+        },
+        compareStyleAnalyses: (reference, output, options) => {
+          compareCalls += 1;
+          return compareStyleAnalyses(reference, output, options);
+        },
+      },
+    );
+    const uiDiff = definitions.get('ui_diff');
+    const exec = { agent: { session: { header: { cwd: baseDir } } } };
+
+    const on = await uiDiff.execute({ design: designPath, shot: shotPath, run: onRun }, exec);
+    assert(on.style, '默认应计算 style 字段');
+    assertEqual(on.styleSkipped, undefined, '默认 true 不应出现 styleSkipped');
+    assertEqual(styleCalls, 2, '默认应各分析设计图/截图一次');
+    assertEqual(compareCalls, 1, '默认应比较一次风格');
+    const onJson = JSON.parse(readFileSync(join(onRun, 'diff.json'), 'utf8'));
+    assert(onJson.style, '默认 diff.json 应写 style');
+    const onMeta = readMeta(onRun);
+    assert(onMeta.style, '默认 meta 应写 style');
+
+    const off = await uiDiff.execute({ design: designPath, shot: shotPath, run: offRun, style: false }, exec);
+    assertEqual(styleCalls, 2, 'style=false 不应再调用 analyzeStyle');
+    assertEqual(compareCalls, 1, 'style=false 不应再调用 compareStyleAnalyses');
+    assert(!Object.prototype.hasOwnProperty.call(off, 'style'), 'style=false 返回体不应带 style');
+    assertEqual(off.styleSkipped, true, 'style=false 返回体应标记 styleSkipped');
+    assertEqual(off.pass, on.pass, 'pass 仍只由像素 diff 决定');
+    assertEqual(off.score, on.score, 'score 不受 style 开关影响');
+    assertEqual(off.diffRatio, on.diffRatio, 'diffRatio 不受 style 开关影响');
+    assertEqual(off.regions.length, on.regions.length, '差异区域不受 style 开关影响');
+
+    const offJson = JSON.parse(readFileSync(join(offRun, 'diff.json'), 'utf8'));
+    assert(!Object.prototype.hasOwnProperty.call(offJson, 'style'), 'style=false 的 diff.json 不应带 style');
+    assertEqual(offJson.styleSkipped, true, 'diff.json 应记录 style 跳过');
+    assertEqual(offJson.pass, onJson.pass, 'diff.json pass 与默认一致');
+    assertEqual(offJson.score, onJson.score, 'diff.json score 与默认一致');
+    assert(offJson.diffRatio === onJson.diffRatio, 'diff.json diffRatio 与默认一致');
+    const offMeta = readMeta(offRun);
+    assert(!Object.prototype.hasOwnProperty.call(offMeta, 'style'), 'style=false 的 meta 不应带 style');
+    assertEqual(offMeta.styleSkipped, true, 'meta 应记录 style 跳过');
+
+    const report = await definitions.get('ui_report').execute({ run: offRun }, exec);
+    const markdown = readFileSync(report.markdownPath, 'utf8');
+    const html = readFileSync(report.htmlPath, 'utf8');
+    assert(!markdown.includes('风格指标'), 'style=false 的 Markdown 不应出现风格指标段');
+    assert(!html.includes('风格指标'), 'style=false 的 HTML 不应出现风格指标段');
+    assertEqual(report.summary.pass, off.pass, '报告 pass 仍由像素分数决定');
+
+    // 非布尔：告警并回退 true（避免静默关掉证据）。
+    const fallback = await uiDiff.execute({
+      design: designPath,
+      shot: shotPath,
+      out: join(baseDir, 'tool-entry-style-toggle-fallback'),
+      style: 'off',
+    }, exec);
+    assert(fallback.warnings.some((warning) => warning.includes('style=') && warning.includes('回退')), '非布尔 style 应告警');
+    assert(fallback.style, '非布尔 style 应回退默认 true');
+    assertEqual(styleCalls, 4, '回退 true 后应重新计算风格指标');
+
+    // 无 design + style=false：没有可计算产物，清晰报错。
+    let error;
+    try {
+      await uiDiff.execute({ shot: shotPath, style: false }, exec);
+    } catch (caught) {
+      error = caught;
+    }
+    assert(error && /style=false/.test(String(error.message)), '无 design 且 style=false 应报清晰错误');
+  });
+
+  await test('工具入口级：同一 run 先 style=true 再 style=false 复跑会清除旧 style', async () => {
+    const module = await getToolEntryHarness();
+    const runDir = join(baseDir, 'tool-entry-style-rerun');
+    ensureDir(runDir);
+    const designPath = writePng(join(baseDir, 'style-rerun-design.png'), makeDemoPng());
+    const shotPath = writePng(join(baseDir, 'style-rerun-shot.png'), makeDemoPng({ color: [220, 38, 38, 255] }));
+    const definitions = new Map();
+    module.apply(
+      { tools: { register: (definition) => definitions.set(definition.name, definition) } },
+      {},
+      {},
+    );
+    const uiDiff = definitions.get('ui_diff');
+    const exec = { agent: { session: { header: { cwd: baseDir } } } };
+
+    // 首轮 style=true：把 style 写进同一 run 目录的 meta.json / diff.json。
+    const first = await uiDiff.execute({ design: designPath, shot: shotPath, run: runDir }, exec);
+    assert(first.style, '首轮 style=true 应写 style');
+    const firstMeta = readMeta(runDir);
+    assert(firstMeta.style, '首轮 meta 应带 style');
+    assertEqual(firstMeta.style.score, first.style.score, '首轮 meta style 与返回体一致');
+    const firstJson = JSON.parse(readFileSync(join(runDir, 'diff.json'), 'utf8'));
+    assert(firstJson.style, '首轮 diff.json 应带 style');
+
+    // 同一 run 目录复跑 style=false：meta/diff.json 必须与本次运行一致，旧 style 被清除。
+    const second = await uiDiff.execute({ design: designPath, shot: shotPath, run: runDir, style: false }, exec);
+    assertEqual(second.pass, first.pass, '复跑 style=false 的 pass 应与首轮一致');
+    assertEqual(second.score, first.score, '复跑 style=false 的 score 应与首轮一致');
+    assert(!Object.prototype.hasOwnProperty.call(second, 'style'), '复跑返回体不应带 style');
+    const meta = readMeta(runDir);
+    assert(!Object.prototype.hasOwnProperty.call(meta, 'style'), '复跑 style=false 后 meta 不应保留旧 style');
+    assertEqual(meta.styleSkipped, true, '复跑 style=false 后 meta 应标 styleSkipped');
+    assertEqual(meta.styleOnly, false, '复跑仍应标 styleOnly=false');
+    assertEqual(meta.lastScore, first.score, '复跑后最新分应保留');
+    assertEqual((meta.history ?? []).length, 2, '同一 run 复跑应累积两轮分数历史');
+    const diffJson = JSON.parse(readFileSync(join(runDir, 'diff.json'), 'utf8'));
+    assert(!Object.prototype.hasOwnProperty.call(diffJson, 'style'), '复跑 style=false 后 diff.json 不应保留旧 style');
+    assertEqual(diffJson.styleSkipped, true, '复跑 style=false 的 diff.json 应标 styleSkipped');
+    assertEqual(diffJson.pass, firstJson.pass, '复跑 diff.json 的 pass 与首轮一致');
+
+    // 报告不展示旧风格证据，pass 仍取本次 diff。
+    const report = await definitions.get('ui_report').execute({ run: runDir }, exec);
+    const markdown = readFileSync(report.markdownPath, 'utf8');
+    const html = readFileSync(report.htmlPath, 'utf8');
+    assert(!markdown.includes('风格指标'), '复跑 style=false 的 Markdown 不应展示旧风格指标段');
+    assert(!html.includes('风格指标'), '复跑 style=false 的 HTML 不应展示旧风格指标段');
+    assertEqual(report.summary.pass, second.pass, '复跑报告 pass 与本次一致');
+
+    // 再以 style=true 复跑：旧的 styleSkipped 也要清掉，否则报告会误以为本轮仍跳过风格指标。
+    const third = await uiDiff.execute({ design: designPath, shot: shotPath, run: runDir }, exec);
+    assert(third.style, 'style=true 复跑应重新计算 style');
+    const thirdMeta = readMeta(runDir);
+    assert(thirdMeta.style, 'style=true 复跑后 meta 应恢复 style');
+    assert(!Object.prototype.hasOwnProperty.call(thirdMeta, 'styleSkipped'), 'style=true 复跑后 meta 应清除旧 styleSkipped');
+    assertEqual(thirdMeta.style.score, third.style.score, 'style=true 复跑后 meta style 与返回体一致');
+    assertEqual((thirdMeta.history ?? []).length, 3, '同一 run 复跑应累积三轮分数历史');
+    const thirdJson = JSON.parse(readFileSync(join(runDir, 'diff.json'), 'utf8'));
+    assert(thirdJson.style, 'style=true 复跑后 diff.json 应恢复 style');
+    assert(!Object.prototype.hasOwnProperty.call(thirdJson, 'styleSkipped'), 'style=true 复跑后 diff.json 不应带旧 styleSkipped');
+    const thirdReport = await definitions.get('ui_report').execute({ run: runDir }, exec);
+    const thirdMarkdown = readFileSync(thirdReport.markdownPath, 'utf8');
+    assert(thirdMarkdown.includes('风格指标'), 'style=true 复跑后报告应恢复风格指标段');
   });
 
   await test('工具入口级：ui_diff 支持 JPEG 设计图/截图，产物仍为 PNG 且证据带尺寸/哈希', async () => {
@@ -1581,6 +1922,76 @@ async function coreSuite() {
       error = caught;
     }
     assert(error && /styleBaseline/.test(String(error.message)), '无 design 且 styleBaseline 非法时应报清晰错误');
+  });
+
+  await test('工具入口级：同一 run 里 style=false 与 style-only 复跑会互相清理旧标记', async () => {
+    const module = await getToolEntryHarness();
+    const profileDir = join(baseDir, 'ui-restore-profiles');
+    ensureDir(profileDir);
+    const forwardRun = join(baseDir, 'tool-entry-style-only-rerun');
+    const reverseRun = join(baseDir, 'tool-entry-style-only-rerun-reverse');
+    ensureDir(forwardRun);
+    ensureDir(reverseRun);
+    const designPath = writePng(join(baseDir, 'style-only-rerun-design.png'), makeDemoPng());
+    const shotPath = writePng(join(baseDir, 'style-only-rerun-shot.png'), makeDemoPng({ color: [220, 38, 38, 255] }));
+    writePng(join(forwardRun, 'style-baseline.png'), makeDemoPng());
+    writeJsonFile(join(profileDir, 'style-only-rerun.json'), {
+      id: 'style-only-rerun',
+      label: 'Style-only rerun',
+      devices: [{ id: 'desktop', width: 96, height: 64, dpr: 1 }],
+      thresholds: { score: 0.9, maxRounds: 3 },
+      styleBaseline: join('tool-entry-style-only-rerun', 'style-baseline.png'),
+    });
+    const definitions = new Map();
+    module.apply(
+      { tools: { register: (definition) => definitions.set(definition.name, definition) } },
+      {},
+      {},
+    );
+    const uiDiff = definitions.get('ui_diff');
+    const exec = { agent: { session: { header: { cwd: baseDir } } } };
+
+    // A) 先 style=false（有 design），再 style-only（无 design + styleBaseline）：
+    //    上一轮 styleSkipped 必须被清掉，否则本轮真实风格证据会被报告误判为「已跳过」。
+    const offFirst = await uiDiff.execute({ design: designPath, shot: shotPath, run: forwardRun, style: false }, exec);
+    assert(!Object.prototype.hasOwnProperty.call(offFirst, 'style'), '首轮 style=false 返回体不应带 style');
+    const offMeta = readMeta(forwardRun);
+    assert(!Object.prototype.hasOwnProperty.call(offMeta, 'style'), '首轮 style=false meta 不应带 style');
+    assertEqual(offMeta.styleSkipped, true, '首轮 style=false meta 应标 styleSkipped');
+
+    const styleOnly = await uiDiff.execute({ shot: shotPath, profile: 'style-only-rerun', run: forwardRun }, exec);
+    assertEqual(styleOnly.styleOnly, true, '无 design + styleBaseline 应进入 style-only');
+    assert(styleOnly.style, 'style-only 应计算 style');
+    const forwardMeta = readMeta(forwardRun);
+    assert(!Object.prototype.hasOwnProperty.call(forwardMeta, 'styleSkipped'), 'style-only 复跑应清除上一轮 styleSkipped');
+    assert(forwardMeta.style, 'style-only 复跑后 meta 应带 style');
+    assertEqual(forwardMeta.styleOnly, true, 'style-only 复跑后 meta 应标 styleOnly');
+    const forwardJson = JSON.parse(readFileSync(join(forwardRun, 'diff.json'), 'utf8'));
+    assert(forwardJson.style, 'style-only diff.json 应带 style');
+    assert(!Object.prototype.hasOwnProperty.call(forwardJson, 'styleSkipped'), 'style-only diff.json 不应带旧 styleSkipped');
+    const forwardReport = await definitions.get('ui_report').execute({ run: forwardRun }, exec);
+    const forwardMarkdown = readFileSync(forwardReport.markdownPath, 'utf8');
+    assert(forwardMarkdown.includes('风格指标'), 'style-only 复跑后报告应出现风格指标段');
+
+    // B) 反之：先 style-only，再 style=false（有 design）：本轮 style 必须被清掉并标 styleSkipped。
+    const styleOnlyFirst = await uiDiff.execute({ shot: shotPath, profile: 'style-only-rerun', run: reverseRun }, exec);
+    assert(styleOnlyFirst.style, '首轮 style-only 应带 style');
+    const reverseFirstMeta = readMeta(reverseRun);
+    assert(reverseFirstMeta.style, '首轮 style-only meta 应带 style');
+    assert(!Object.prototype.hasOwnProperty.call(reverseFirstMeta, 'styleSkipped'), '首轮 style-only meta 不应带 styleSkipped');
+
+    const offAfter = await uiDiff.execute({ design: designPath, shot: shotPath, run: reverseRun, style: false }, exec);
+    assert(!Object.prototype.hasOwnProperty.call(offAfter, 'style'), '复跑 style=false 返回体不应带 style');
+    const reverseMeta = readMeta(reverseRun);
+    assert(!Object.prototype.hasOwnProperty.call(reverseMeta, 'style'), 'style=false 复跑应清除上一轮 style');
+    assertEqual(reverseMeta.styleSkipped, true, 'style=false 复跑后 meta 应标 styleSkipped');
+    assertEqual(reverseMeta.styleOnly, false, 'style=false 复跑后 meta 应标 styleOnly=false');
+    const reverseJson = JSON.parse(readFileSync(join(reverseRun, 'diff.json'), 'utf8'));
+    assert(!Object.prototype.hasOwnProperty.call(reverseJson, 'style'), 'style=false 复跑后 diff.json 不应带旧 style');
+    assertEqual(reverseJson.styleSkipped, true, 'style=false 复跑后 diff.json 应标 styleSkipped');
+    const reverseReport = await definitions.get('ui_report').execute({ run: reverseRun }, exec);
+    const reverseMarkdown = readFileSync(reverseReport.markdownPath, 'utf8');
+    assert(!reverseMarkdown.includes('风格指标'), 'style=false 复跑后报告不应出现风格指标段');
   });
 
   // ---- 假浏览器：浏览器层核心逻辑（B1/B2 回归，不需要 --browser） ----------
@@ -3045,6 +3456,85 @@ async function browserSuite(config) {
     const colorCheck = (bad.checks ?? []).find((check) => check.property === 'backgroundColor' && !check.pass);
     assert(colorCheck, '应报告背景色不一致');
     assert(colorCheck.actual.includes('220') || colorCheck.actual.includes('rgb'), '背景色实际值应可读');
+  });
+
+  await test('ui_probe 几何断言：重叠/裁剪/越界/隐藏四类失败与四类通过（真实布局）', async () => {
+    const fixture = join(ROOT, 'scripts', 'fixtures', 'geometry.html');
+    const geometrySpec = {
+      version: 1,
+      name: '几何断言夹具',
+      viewport: { width: 1440, height: 900, dpr: 1 },
+      elements: [
+        {
+          selector: '.ok',
+          label: '正常元素',
+          properties: { position: 'absolute' },
+          expect: { bbox: { width: 120, height: 40 }, withinViewport: true, noOverlap: '.ok-neighbor', notClipped: true, visible: true },
+        },
+        { selector: '.ok-neighbor', label: '邻居（不重叠）', properties: { position: 'absolute' }, expect: { withinViewport: true, noOverlap: ['.ok'], visible: true } },
+        { selector: '.inside-child', label: '裁剪容器内可见子元素', properties: { position: 'absolute' }, expect: { notClipped: true, withinViewport: true, visible: true } },
+        { selector: '.clipper', label: '裁剪容器自身', properties: { overflow: 'hidden' }, expect: { notClipped: true, visible: true } },
+        { selector: '.overlap-b', label: '重叠元素', properties: { position: 'absolute' }, expect: { noOverlap: '.overlap-a' } },
+        { selector: '.clipped-child', label: '被裁剪元素', properties: { position: 'absolute' }, expect: { notClipped: true } },
+        { selector: '.offscreen', label: '越界元素', properties: { position: 'absolute' }, expect: { withinViewport: true } },
+        { selector: '.wrong-size', label: '尺寸不符元素', properties: { position: 'absolute' }, expect: { bbox: { width: 200, height: 40 } } },
+        { selector: '.dangling', label: '重叠目标缺失', properties: { position: 'absolute' }, expect: { noOverlap: '.no-such-target' } },
+        { selector: '.ghost-display', label: 'display none', properties: { display: 'none' }, expect: { visible: true } },
+        { selector: '.ghost-visibility', label: 'visibility hidden', properties: { visibility: 'hidden' }, expect: { visible: true } },
+        { selector: '.ghost-opacity', label: 'opacity 0', properties: { opacity: 0 }, expect: { visible: true } },
+        { selector: '.ghost-zero', label: '零面积', properties: { position: 'absolute' }, expect: { visible: true } },
+        { selector: '.opacity-child', label: '祖先透明', properties: { position: 'absolute' }, expect: { visible: true } },
+        { selector: '.missing-target', label: '不存在的选择器', properties: { position: 'absolute' }, expect: { visible: true } },
+      ],
+    };
+    const result = await runProbe({ config, cwd: ROOT, url: fixture, expected: geometrySpec, width: 1440, height: 900, dpr: 1 });
+
+    assertEqual(result.mode, 'spec', '契约模式');
+    assertEqual(result.summary.failed, 0, '夹具样式属性应全部通过（几何失败不污染原有 checks）');
+    assertEqual(result.selectorMisses.length, 1, '不存在的选择器仍走 selectorMisses');
+    assertEqual(result.selectorMisses[0].selector, '.missing-target', 'selectorMiss 记录选择器');
+    assertEqual(result.summary.selectorMisses, 1, 'summary 记录 selectorMisses');
+    assertEqual(result.rects['.ok'].width, 120, 'rect 仍按原字段输出');
+    assertEqual(result.rects['.ok'].height, 40, 'rect 仍按原字段输出');
+
+    const failures = result.geometry ?? [];
+    const byKey = new Map(failures.map((item) => [`${item.selector}|${item.check}`, item]));
+    const expectFailure = (selector, check) => {
+      const item = byKey.get(`${selector}|${check}`);
+      assert(
+        item,
+        `应报告 ${selector} 的 ${check} 失败；实际 ${JSON.stringify(failures.map((entry) => `${entry.selector}|${entry.check}`))}`,
+      );
+      for (const field of ['selector', 'check', 'expected', 'actual', 'reason']) {
+        assert(typeof item[field] === 'string' && item[field] !== '', `${selector}/${check} 的 ${field} 应是非空字符串`);
+      }
+      return item;
+    };
+
+    // 四类失败（外加 bbox 与重叠目标缺失）。
+    const overlap = expectFailure('.overlap-b', 'noOverlap');
+    assert(overlap.actual.includes('px²'), `重叠失败 actual 应包含相交面积，实际：${overlap.actual}`);
+    expectFailure('.clipped-child', 'notClipped');
+    const viewport = expectFailure('.offscreen', 'withinViewport');
+    assert(/右侧超出|left|right/.test(viewport.reason), `越界失败 reason 应可读，实际：${viewport.reason}`);
+    const displayNone = expectFailure('.ghost-display', 'visible');
+    assert(displayNone.actual.includes('display: none'), `display:none 应写进 actual，实际：${displayNone.actual}`);
+    const visibility = expectFailure('.ghost-visibility', 'visible');
+    assert(visibility.actual.includes('visibility: hidden'), `visibility:hidden 应写进 actual，实际：${visibility.actual}`);
+    const opacity = expectFailure('.ghost-opacity', 'visible');
+    assert(opacity.actual.includes('opacity: 0'), `opacity:0 应写进 actual，实际：${opacity.actual}`);
+    const zeroArea = expectFailure('.ghost-zero', 'visible');
+    assert(zeroArea.actual.includes('面积'), `零面积应写进 actual，实际：${zeroArea.actual}`);
+    const ancestorOpacity = expectFailure('.opacity-child', 'visible');
+    assert(/祖先/.test(ancestorOpacity.actual) && /opacity/.test(ancestorOpacity.actual), `祖先 opacity:0 应写进 actual，实际：${ancestorOpacity.actual}`);
+    expectFailure('.wrong-size', 'bbox');
+    expectFailure('.dangling', 'noOverlap');
+
+    // 四类通过（bbox/视口/重叠/裁剪/可见）不能误报。
+    for (const selector of ['.ok', '.ok-neighbor', '.inside-child', '.clipper']) {
+      assert(!failures.some((item) => item.selector === selector), `${selector} 是合格元素，不应有几何失败：${JSON.stringify(failures.filter((item) => item.selector === selector))}`);
+    }
+    assertEqual(failures.length, 10, `应恰好报告 10 条几何失败，实际 ${failures.length}：${JSON.stringify(failures.map((item) => `${item.selector}|${item.check}`))}`);
   });
 
   await test('非法 expected 文件（未知属性/非法颜色/空选择器）报错', async () => {

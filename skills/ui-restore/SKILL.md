@@ -12,7 +12,7 @@
 | 项目档案 | 一次接入的夹具声明：设备档、合格线、规则、设计源、设计模式、基准页、已知问题 | `<工作区>/<档案目录>/<id>.json`（默认 `ui-restore-profiles/<id>.json`） |
 | run 目录 | 一次还原验收的全部产物：截图、设计图、热力图、探针 JSON、报告 | `<runRoot>/<run>`（默认 `output/ui-restore/<run>`） |
 | api-map | 接线者产出的接口映射：UI 元素/动作 → method+path → 入参 → 响应字段 → 状态 | `<run>/api-map.json` |
-| ui-spec | 机器可读的样式契约：selector + 属性期望值 | 任意 JSON 文件，schema 见插件 `schemas/ui-spec.schema.json` |
+| ui-spec | 机器可读的样式契约：selector + 属性期望值 + 可选几何断言（`expect`） | 任意 JSON 文件，schema 见插件 `schemas/ui-spec.schema.json` |
 | design 段 | 档案里的设计模式声明：`mode`（`reference` / `from-scratch`）、`brief`、`styleRefs`、`outputs` | 档案 JSON 的 `design` 字段 |
 | 设计包 | 无参考时设计师产出的设计依据：`design.json` / `ui-spec.json` / `mock.html` / `mock.png` / `design.md`（可选 `paper.png`） | `<run>/design/` |
 | 判定 | 有资格的结论：`pass` / `needs_revision` / `blocked` + findings | run 目录里的 `report.md` / `probe.json` / `diff.json` |
@@ -188,8 +188,10 @@
 | 颜色（`#C72926` / `rgb(...)`） | `"#c72926"` / `"rgb(...)"` | 统一 #rrggbb 或 rgb() |
 | `artboard.width/height` | `viewport.width/height` | dpr 默认 1；要 2x 截图时在档案设备档声明 |
 
-截图还什么时候用：只用于渲染类兜底——字体回退 / 字形差、图片裁切、阴影、溢出、遮挡、动效终态；
-这些无法从 computed styles 判定。有 Paper 时不再用「设计图」模式（不要同一轮既拿设计图做像素
+截图还什么时候用：**结构化优先，但截图不可省**。能结构化的项（属性 + 几何断言）先结构化，定位快、误报低；
+但截图仍是视觉/渲染类的最终证据，不得为省时间删减。字体回退 / 字形差、图片裁切、阴影、渐变、纹理、
+溢出与遮挡的最终观感、动效终态、设计图像素还原，这些无法从 computed styles 或几何断言判定，必须看截图；
+有设计图时还要跑 `ui_diff` 像素比对。有 Paper 时不再用「设计图」模式（不要同一轮既拿设计图做像素
 比对、又把 Paper 值当契约主判据）；没有 Paper 才退回设计图或无素材模式。Paper 的 `get_screenshot`
 可以当对照图，但不是主判据。
 
@@ -266,7 +268,8 @@ Paper 可选出图，**同时满足**两条才做，否则只出 `mock.html` + `
 
 ### Step 2 · 探针（验收者）
 
-- 有 ui-spec：契约模式，逐属性比对 `getComputedStyle`。
+- 有 ui-spec：契约模式，逐属性比对 `getComputedStyle`；`elements[].expect` 声明了几何断言时，
+  同时检查 `bbox` / `withinViewport` / `noOverlap` / `notClipped` / `visible`（0.7.0）。
 
   ```json
   { "url": "<页面地址>", "expected": "<ui-spec 路径>", "profile": "<档案 id>", "run": "<runRoot>/<页面>-r1" }
@@ -274,11 +277,16 @@ Paper 可选出图，**同时满足**两条才做，否则只出 `mock.html` + `
 
   输出 `summary`（total / passed / failed / high / medium / low / selectorMisses）、
   每条 `{ property, expected, actual, delta, deltaText, severity, pass }` 与 `selectorMisses`。
+  契约模式还返回几何摘要 `geometry: { checked, failed, failures[] }`：`failures[]` 每项含
+  `selector` / `check` / `expected` / `actual` / `reason`，完整证据在 `<run>/probe.json → geometry[]`。
+  **几何结果不混进 `checks` / `summary`**（`summary.failed` 为 0 不等于几何全过），验收必须单独看
+  `geometry.failed`。
 - 没有 ui-spec：审计模式（省略 `expected`），检查横向溢出、硬编码颜色、字号/间距分布、
   图片缺 alt、缺可见焦点、可疑空态。
 
-探针先跑的好处：属性级问题（颜色错、字号错、间距错）能被精确定位，
-不会淹没在整屏像素差异里。
+探针先跑的好处：属性级问题（颜色错、字号错、间距错）与布局问题（重叠、裁剪、越界、尺寸、不可见）
+能被精确定位，不会淹没在整屏像素差异里。几何断言解决「无截图也能抓布局」，但**不替代截图**：
+视觉与渲染类问题仍要截图 + `ui_diff` 作为最终证据。
 
 ### Step 3 · 差异（验收者，有设计源才做）
 
@@ -291,6 +299,9 @@ Paper 可选出图，**同时满足**两条才做，否则只出 `mock.html` + `
 同一 run 目录多次 `ui_diff` 会累积成分数曲线。
 判定阈值不能由调用参数覆盖：传 `threshold` / `tolerance` 只会得到 warning，实际生效值看
 `diff.json.thresholds.effective` 与 `meta.json` 的 `thresholds`；`pass` 仍按档案阈值计算。
+需要省风格分析时可传 `style: false`（默认 `true`）：只跳过风格指标，`score` / `pass` / 截图 / 像素 diff
+完全不变（`diff.json` 与 `meta.json` 标 `styleSkipped: true`，报告不再展示旧风格段）；
+它**不是**省截图或省像素比对的手段。
 
 没有 `design`、但档案配了 `styleBaseline`（PNG/JPEG）时，可只传 `{ shot, profile, run }` 做 **style-only**：
 只输出 `style` 证据（`diff.json.styleOnly = true`），没有像素 `score`/`pass`。style-only 不能替代达标判定，
@@ -392,6 +403,7 @@ api-map 最小形状：
 | --- | --- |
 | 还原度 | `report.summary.score` ≥ 档案 `thresholds.score`；有设计源时才适用。判定阈值由代码锁死，调用参数改不了 |
 | 属性层 | `probe.summary.high === 0`；`medium` 项要么修，要么逐条写「不改的理由」 |
+| 几何层 | `ui_probe` 返回体 `geometry.failed === 0`（`bbox` / `withinViewport` / `noOverlap` / `notClipped` / `visible`）；未声明 `expect` 的元素不产生检查；失败项逐条修，或写明可接受理由并引用 `probe.json → geometry[i]`。几何不混入属性 `summary`，不能因为 `summary.failed = 0` 就跳过 |
 | 选择器 | `selectorMisses` 清零；确属废弃锚点的，写明由谁、在哪一轮更新 |
 | 区域层 | `regions` 里 `high` 区域逐个对照设计源：是真差异，还是字体渲染/整体位移噪音 |
 | 规则层 | 档案里 `required: true` 的命令全部通过 |
@@ -419,6 +431,8 @@ api-map 最小形状：
 
 - `severity`：`high` 必须修；`medium` 修或给出理由；`low` 记录即可。
 - 每条 findings 必须能指向 run 目录里的具体文件与条目，不能只有一句描述。
+- 几何失败的 findings 用 `property: "geometry.<check>"`（如 `geometry.noOverlap`），
+  `evidence` 指向 `probe.json → geometry[i]`，并带上该条的 `expected / actual / reason`。
 
 不误报清单（出现这些先怀疑判定口径，不要直接记缺陷）：
 
@@ -478,12 +492,17 @@ api-map 最小形状：
 ### 验收者（只读）
 
 - 负责：跑档案 `rules` 命令做独立门禁（只跑不改）、截图、探针、差异、判定、报告。
+- 结构层证据：契约探针的逐属性检查 + `elements[].expect` 几何断言（`bbox` / `withinViewport` /
+  `noOverlap` / `notClipped` / `visible`）。几何失败单独看 `geometry.failed`，不混进属性 `summary`；
+  它能在没有截图时抓布局问题，但不能替代截图。
+- 截图不可省：视觉/渲染类（字体、图片裁切、阴影/渐变/纹理、动效终态、设计稿像素还原）必须用截图 +
+  `ui_diff` 作最终证据；不得为了省时间删减截图或像素比对，`ui_diff.style = false` 只跳过风格指标。
 - 设计评审（仅 `from-scratch`）：画师动工前先评设计包本身——齐全性、ui-spec 契约可执行、
   loading/empty/error、可访问性、品牌色与 assumptions、数据自洽、mock 渲染结构；
   结论写 `<run>/review/design-review.json`（`verdict` + `findings[]`），只读设计包、不改设计值。
 - 不负责：改代码、改 ui-spec、改阈值、把失败项标成「已知问题」。
-- 提示词要点：写清「没有证据不下结论」「不改任何项目文件」；无图像输入时用结构化证据并声明
-  「图像未人眼复核」。
+- 提示词要点：写清「没有证据不下结论」「不改任何项目文件」「布局看几何、属性看契约、视觉/渲染看截图」；
+  无图像输入时用结构化证据并声明「图像未人眼复核」。
 - 知识库：开工先读项目设计系统、失败案例与双层验收清单（结构层 + 风格层）；风格层对照
   项目 README 与失败案例，不通过要指到具体项。
 
@@ -607,7 +626,8 @@ api-map：<run>/api-map.json
 2. **基准页层**：挑「三同」基准页（同类型 → 同宽度 → 同数据量）截一张，作为参照图，
    再用 `ui_diff` 与新页面比。基准页要写进档案 `baseline.pages`。
 3. **规范契约层**：用 ui-spec 写「规范硬指标」——主色、基础字号、控件高度、卡片圆角、
-   间距刻度、表格密度、状态色。这些是机械可查的，比人眼可靠。
+   间距刻度、表格密度、状态色。这些是机械可查的，比人眼可靠；控件尺寸、侧栏宽度、重叠与裁剪
+   这类布局硬指标用 `expect` 几何断言（`bbox` / `withinViewport` / `noOverlap` / `notClipped` / `visible`）。
 
 无素材模式仍然要出 `report.md` / `report.html`，并在「本次模式」写 `none`、
 「设计源」写「无（规则 + 基准页 + 规范契约）」。审计探针的结论按 kind 归类，
@@ -677,10 +697,12 @@ verdict：pass / needs_revision / blocked
 | 为了通过把期望值改小 | 禁止。改阈值、改 ui-spec、改 knownIssues 都等于伪造结论 |
 | 工具报「超出工作区」 | 设计图/截图/输出目录必须放在工作区内（建议 `<run>` 目录）；工作区外的绝对路径会被拒绝，不会写盘 |
 | 想用 `threshold` / `tolerance` 参数放宽判定 | 无效：参数被忽略并告警，`pass` 仍按档案阈值算；要改合格线只能改档案 `thresholds.score` 并写明谁批准 |
+| 几何断言失败，但属性 `summary.failed = 0` | 正常：几何是独立证据。看 `ui_probe` 返回体 `geometry.failed` 或 `probe.json → geometry[]`；判定要单独过几何层，失败项逐条修或写明可接受理由 |
+| 为了快只跑探针、省掉截图 | 不允许：几何 + 属性只覆盖布局与计算样式；像素还原、字体、图片裁切、阴影/纹理、动效终态仍以截图 + `ui_diff` 为最终证据。`ui_diff.style = false` 只省风格指标，不省截图或像素 diff |
 | 报告里出现「声明阈值（已忽略）」 | 有人试图用调用参数覆盖阈值；以「阈值来源」和生效值为准，不要引用声明值下结论 |
 | 设计评审还没 pass 就开始实现 | 工具拦不住（已知限制）；队长必须在派画师前人工确认评审 `verdict = pass` |
 | 证据哈希/会话对不上 | 图被换过或不是同一会话验的；重新截图/重跑 `ui_diff`，不要把旧报告当本轮证据 |
 
 ## 11. 一句话原则
 
-**设计师对「设计依据」负责，画师对「实现」负责，接线者对「数据来源」负责，验收者对「证据」负责；所有结论必须能落到 run 目录里的文件。**
+**设计师对「设计依据」负责，画师对「实现」负责，接线者对「数据来源」负责，验收者对「证据」负责；所有结论必须能落到 run 目录里的文件。布局看几何，属性看契约，视觉/渲染看截图。**

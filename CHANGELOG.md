@@ -5,6 +5,37 @@
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-01
+
+### Added
+
+- **几何断言**（`ui_probe` 契约模式）：`expect` 支持 `bbox`（尺寸 + 容差）、`withinViewport`、`noOverlap`、
+  `notClipped`、`visible`；用真实布局计算，失败项含 `selector / check / expected / actual / reason`，
+  汇总到 `probe.json.geometry[]`；`ui_probe` 返回摘要新增 `geometry: { checked, failed, failures[] }`。
+  不声明则不检查，`checks` / `selectorMisses` 语义不变。
+- **基准对照**：`scripts/benchmark.mjs` 增加同页 `style` on/off 计时（每路径 3 次中位数），断言
+  pass/score 一致；实测 on 251ms vs off 138ms（省 45.2%），accuracy 双方均 6/6。
+- 新增 `scripts/fixtures/geometry.html`（重叠/裁剪/越界/隐藏/bbox 失败 + 通过样例）。
+
+### Changed
+
+- **`ui_diff` 新增 `style` 开关**（布尔，默认 `true`）：`true` 与 0.6.0 行为完全一致；`false` 跳过风格分析，
+  diff/meta 写 `styleSkipped: true`、报告不显示「风格指标」段，`pass` 仍只由像素 diff 决定。
+  **默认不减少截图、像素比对或几何断言**；性能优化必须显式 opt-in。
+- USAGE / SKILL / 验收者预设 / DETAIL 同步「几何抓布局、截图抓视觉/渲染/设计图」的边界，并明确
+  不得为省时间删减截图或像素证据；`examples/static-demo/ui-spec.json` 增加几何断言示例。
+
+### Fixed
+
+- 同一 run 目录复跑：`style=false` 清理上一轮遗留的 `style`，`style=true` 反向清理 `styleSkipped`；
+  style-only 分支（无 design + `styleBaseline`）同样清理旧 `styleSkipped`，避免报告被误抑制。
+- `docs/benchmark.md` 补齐 style on/off 段与 `styleToggle` 字段说明。
+
+### Tests
+
+- `check` 通过；`selftest` 64 PASS；`selftest:browser` 72 PASS；`e2e` 10 PASS；
+  benchmark 6/6（style on/off 均 6/6）；KB `--check` 一致。
+
 ## [0.6.0] - 2026-11-30
 
 ### Added

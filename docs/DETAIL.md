@@ -17,8 +17,8 @@
 | 工具 | 做什么 | 关键输入 | 产物 |
 | --- | --- | --- | --- |
 | `ui_capture` | 起浏览器（`chromium` → `chrome` → `msedge`，或指定 `executablePath`）截整页/元素 | `url`、视口、`selector`、`waitMs` | PNG 截图 + `meta.json`（视口、真实像素尺寸、产物清单） |
-| `ui_diff` | 设计稿 vs 截图：等比对齐到设计画布后逐像素比较 | `design`、`shot`、`tolerance`、`profile` | `diff.png` 热力图、左右对照图、`diff.json`（score / 差异率 / 连通域 / 画布 / 风格指标） |
-| `ui_probe` | 样式探针：无 `expected` 做样式体检；给 `expected` 按 ui-spec 逐属性对比 `getComputedStyle` | `url`、`expected`、`selector`、视口 | `probe.json`（`checks` 或 `issues`） |
+| `ui_diff` | 设计稿 vs 截图：等比对齐到设计画布后逐像素比较 | `design`、`shot`、`tolerance`、`profile`、`style` | `diff.png` 热力图、左右对照图、`diff.json`（score / 差异率 / 连通域 / 画布 / 风格指标；`style: false` 时标 `styleSkipped`） |
+| `ui_probe` | 样式探针：无 `expected` 做样式体检；给 `expected` 按 ui-spec 逐属性对比 `getComputedStyle`，并按 `elements[].expect` 做几何断言 | `url`、`expected`、`selector`、视口 | `probe.json`（`checks` 或 `issues`，以及几何失败 `geometry[]`；工具返回体带 `geometry` 摘要） |
 | `ui_report` | 汇总一轮运行，生成可打印报告 | `run` 目录或显式路径、`locale` | `report.md` + 单文件 `report.html`（无 JS、无外链） |
 
 工具只返回**本地文件路径**与结构化结果；图片由模型用 `read_image` 自行查看，插件不上传任何内容。
@@ -42,7 +42,13 @@
 - **统一证据面**：一轮运行目录里固定为 `meta.json`、`probe.json`、`diff.json`、`report.md`、`report.html`
   加三张图（设计稿 / 截图 / 差异热力图），下游脚本可以只依赖这些文件。
 - **风格指标**：参考图与产出图的色板距离、明度、饱和、边缘密度、填充率写进 `diff.json` / `meta.json`，
-  报告新增「风格指标」段；**只作证据，不参与 `pass` 判定**。
+  报告新增「风格指标」段；**只作证据，不参与 `pass` 判定**。默认计算，`ui_diff.style = false` 可跳过
+  （只省风格分析，`pass` / 截图 / 像素 diff 不变，产物标 `styleSkipped: true`）。
+- **几何断言（0.7.0）**：ui-spec 的 `elements[].expect` 可声明 `bbox` / `withinViewport` / `noOverlap` /
+  `notClipped` / `visible`，在页面真实布局上验证；不用截图就能抓重叠、裁剪、越界、尺寸不符与不可见。
+  失败项写入 `probe.json → geometry[]`（`selector` / `check` / `expected` / `actual` / `reason`），
+  `ui_probe` 返回体另给 `geometry: { checked, failed, failures[] }` 摘要；几何结果不混入属性
+  `checks` / `summary`，也不改变 `ui_diff` 的 `pass`，验收时作为独立门槛。
 - **报告契约**：`report.md` / `report.html` 的章节与 `diff.json` / `probe.json` 的字段是稳定面，
   新增字段可以，删除或改名按不兼容变更处理。
 
@@ -77,6 +83,10 @@ node scripts/selftest.mjs --browser  # 追加真实浏览器链路
   额外像素差；动态交互态需要在截图阶段显式覆盖，静态报告本身不执行 JavaScript。
 - **风格分不是合格线**：同风格不同内容、跨页比较都可能落在 0.85 附近，风格指标只用于风格层证据与
   回归基线，判定仍看结构层与 rules 门禁。
+- **几何断言不是视觉判定**：`expect` 检查的是布局矩形与显隐，抓不到字体渲染、颜色、阴影、渐变、纹理
+  与动效终态；这些仍由截图 + `ui_diff` 判定。
+- **截图不可省**：结构化（属性 + 几何）优先，但截图仍是视觉/渲染类的最终证据，不得为了省时间删减；
+  `ui_diff.style = false` 只跳过风格指标，不跳过截图或像素比对。
 - **角色边界是硬约束**：验收者文件系统只读、shell 只用于跑 rules 命令；设计师只写 `<run>/design/`；
   越界由队长在交接单里限定，不靠模型自觉。
 - **包内知识库只发文本**：npm 包只包含 Markdown（`docs/*.md`、`docs/knowledge/**/*.md`）与

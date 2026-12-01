@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="zh">
+<head>
+  <meta charset="utf-8">
+  <title>几何断言夹具（bbox / 视口 / 重叠 / 裁剪 / 可见）</title>
+  <style>
+    * { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; }
+    body { min-height: 100vh; background: #ffffff; font: 14px/1.4 system-ui, sans-serif; }
+    .box { position: absolute; background: #2563eb; }
+    .ok { left: 20px; top: 20px; width: 120px; height: 40px; }
+    .ok-neighbor { left: 160px; top: 20px; width: 120px; height: 40px; background: #16a34a; }
+    .dangling { left: 320px; top: 20px; width: 100px; height: 40px; background: #64748b; }
+    .overlap-a { left: 20px; top: 100px; width: 120px; height: 60px; background: #0ea5e9; }
+    .overlap-b { left: 100px; top: 130px; width: 120px; height: 60px; background: #dc2626; }
+    .clipper { left: 20px; top: 220px; width: 160px; height: 80px; overflow: hidden; background: #e2e8f0; }
+    .inside-child { left: 20px; top: 20px; width: 80px; height: 40px; background: #16a34a; }
+    .clipped-child { left: 120px; top: 20px; width: 120px; height: 40px; background: #9333ea; }
+    .offscreen { left: 1500px; top: 40px; width: 120px; height: 40px; background: #f59e0b; }
+    .ghost-display { left: 20px; top: 400px; width: 100px; height: 30px; display: none; }
+    .ghost-visibility { left: 20px; top: 440px; width: 100px; height: 30px; visibility: hidden; }
+    .ghost-opacity { left: 20px; top: 480px; width: 100px; height: 30px; opacity: 0; }
+    .ghost-zero { left: 20px; top: 520px; width: 0; height: 0; }
+    .wrong-size { left: 20px; top: 560px; width: 120px; height: 40px; background: #475569; }
+    .opacity-ancestor { left: 20px; top: 620px; width: 120px; height: 40px; opacity: 0; }
+    .opacity-child { left: 10px; top: 10px; width: 60px; height: 20px; }
+  </style>
+</head>
+<body>
+  <div class="box ok" data-role="pass-bbox-viewport-clip-visible">ok</div>
+  <div class="box ok-neighbor" data-role="pass-no-overlap">neighbor</div>
+  <div class="box dangling" data-role="fail-no-overlap-target-missing">dangling</div>
+  <div class="box overlap-a" data-role="overlap-reference">overlap a</div>
+  <div class="box overlap-b" data-role="fail-overlap">overlap b</div>
+  <div class="box clipper" data-role="clip-container">
+    <div class="box inside-child" data-role="pass-not-clipped">inside</div>
+    <div class="box clipped-child" data-role="fail-clipped">clipped</div>
+  </div>
+  <div class="box offscreen" data-role="fail-viewport">offscreen</div>
+  <div class="box ghost-display" data-role="fail-display-none">display none</div>
+  <div class="box ghost-visibility" data-role="fail-visibility-hidden">visibility hidden</div>
+  <div class="box ghost-opacity" data-role="fail-opacity-zero">opacity zero</div>
+  <div class="box ghost-zero" data-role="fail-zero-area">zero</div>
+  <div class="box wrong-size" data-role="fail-bbox">wrong size</div>
+  <div class="box opacity-ancestor" data-role="fail-ancestor-opacity">
+    <div class="box opacity-child" data-role="fail-ancestor-opacity-child">child</div>
+  </div>
+</body>
+</html>

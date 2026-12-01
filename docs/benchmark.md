@@ -2,7 +2,8 @@
 
 `scripts/benchmark.mjs` 是一个**只有 6 页、自带标准答案**的小基准：它不测「页面做得好不好看」，
 而是测**验收闭环判得准不准**——在已知该 pass 的页面上会不会误判 fail（假失败），在已知该 fail 的
-页面上会不会放行（假通过），顺便记录像素差异分、风格分和耗时。
+页面上会不会放行（假通过），顺便记录像素差异分、风格分、耗时，以及 `ui_diff` 风格指标开关
+（style on/off）的耗时对照。
 
 > **定位：这是 smoke benchmark，不是行业基准。** 夹具只有 6 个、页面刻意简化（纯色块、整数像素、
 > 无文本/无阴影/无渐变/无外链），只能说明「闭环没有明显漏判或误判」，不代表真实项目的视觉验收
@@ -70,6 +71,41 @@ actual = diff.pass && probe.summary.failed === 0 && probe.selectorMisses.length 
 | false-fail（假失败） | `label.expected = pass` 但实际 `fail`：误伤合格页面 |
 | 平均风格分 | 6 页 `compareStyleAnalyses(design, shot).score` 的平均值，另给 pass / fail 分组均值 |
 | 耗时 | 进程总耗时 + 一次 launch 的 session 耗时；逐页捕获 + 探针耗时单独记录 |
+| style on/off | 同一夹具「只跑像素 diff」与「diff + 风格指标」各重复 3 次取中位数；断言 pass / score 一致、准确率不变（见 §2.1） |
+
+### 2.1 风格指标开关（style on/off）对照
+
+`ui_diff` 的风格指标默认计算，可以用 `style: false` 跳过（见 `docs/USAGE.md` §3.2.2）。
+基准对**每个夹具的同一份 `design.png` + 截图**跑两条路径，各重复 3 次取中位数：
+
+| 路径 | 实际做的事 |
+| --- | --- |
+| style=on | `diffImages` + 两次 `analyzeStyle` + `compareStyleAnalyses`（等价 `ui_diff.style=true`） |
+| style=off | 只跑 `diffImages`（等价 `ui_diff.style=false`，跳过风格分析） |
+
+脚本逐夹具断言 `passOn === passOff`、`scoreOn === scoreOff`，并用 on/off 的像素 pass 重新计算
+accuracy / 假通过 / 假失败；任何不一致都会让基准 `fail()` 并以非 0 退出。这样可以证明
+**style=false 只省风格指标，不改变判定**，而不是「为了跑得快悄悄放过差异」。
+
+> **单机估算，不是统计基准。** 数字来自同一进程内重复取中位数，夹具只有 6 个、每页 `320×240`；
+> 节省比例会随机器负载、图片尺寸和内容复杂度变化。它只用于验证「关掉风格指标确实省时且不改变
+> pass / score / accuracy」，不要拿这些毫秒数做跨工具或跨机器性能结论。真实页面越大，风格分析
+> 占比通常越高，请以自己机器的实测为准。
+
+`benchmarks/results.json` 里的对应字段（`benchmarks/results.md` 有同样内容的人读表格）：
+
+| 位置 | 字段 | 含义 |
+| --- | --- | --- |
+| `summary.styleToggle` | `onMs` / `offMs` / `savingsMs` / `savingsText` | 全部夹具 style=on / off 的中位数耗时合计与节省比例 |
+| | `styleMs` / `styleShare` | 风格分析本身耗时合计，及其占 style=on 总耗时的比例 |
+| | `passEqual` / `scoreEqual` | 所有夹具两条路径的 pass / score 是否全部一致 |
+| | `accuracyOn` / `accuracyOff` | 用 on / off 的像素 pass 重算的准确率（应相同） |
+| | `falsePassOn` / `falsePassOff`、`falseFailOn` / `falseFailOff` | on / off 两种口径下的假通过、假失败数 |
+| | `accuracyUnchanged` | accuracy + 假通过 + 假失败是否全部不变（基准断言） |
+| | `repeats` / `note` | 重复次数与「单机估算」说明 |
+| `fixtures[].styleToggle` | `onMs` / `offMs` / `styleMs` | 单夹具两条路径与风格分析本身的中位数毫秒 |
+| | `passOn` / `passOff`、`scoreOn` / `scoreOff` | 两条路径的判定与分数（逐夹具断言一致） |
+| | `passEqual` / `scoreEqual` / `repeats` | 该夹具的一致性标记与重复次数 |
 
 ## 3. 本地运行
 
@@ -105,8 +141,8 @@ label 非法、截图尺寸不符或判定与 label 不一致，都会以非 0 �
 
 | 路径 | 说明 |
 | --- | --- |
-| `benchmarks/results.md` | 人读结果（汇总 + 逐页表 + 夹具说明），每次运行覆盖 |
-| `benchmarks/results.json` | 机器可读结果（环境、配置、summary、逐页 diff/probe/style 明细） |
+| `benchmarks/results.md` | 人读结果（汇总 + 逐页表 + style on/off 对照表 + 夹具说明），每次运行覆盖 |
+| `benchmarks/results.json` | 机器可读结果（环境、配置、summary、逐页 diff/probe/style 明细与 `styleToggle` 对照） |
 | `output/benchmark/<时间戳>/` | 逐页 `*-shot.png`、`*-diff.png`、`*-side-by-side.png`、`*-diff.json`、`*-probe.json`；`output/` 已在 `.gitignore` |
 
 预期输出（耗时视机器而定）：
@@ -128,12 +164,18 @@ PASS  06-layout-fail  预期 fail · 实际 fail · diff=0.8621 · 探针=20/22�
 准确率：6/6（100.0%）
 假通过：0 · 假失败：0
 平均风格分：0.9347（pass 组 1.0000 / fail 组 0.8039）
+style on/off：on 322.34ms · off 201.89ms（省 37.4%，风格指标占 46.1%） · pass/score 全部一致 · 准确率 on 6/6（100.0%） / off 6/6（100.0%）
 耗时：12969ms（一次 launch 12170ms · channel=msedge）
 ```
 
+> 上面是示例输出，毫秒数随机器负载/图片尺寸变化；`style on/off` 是同一进程内的单机估算
+> （§2.1），两边的 `pass` / `score` / 准确率必须一致，否则基准直接失败。
+
 ### 3.4 当前结果
 
-最近一次本地运行：**6/6（accuracy 100%）、假通过 0、假失败 0**；逐页数据见
+最近一次本地运行：**6/6（accuracy 100%）、假通过 0、假失败 0**；style on/off 对照为
+**on 322.34ms · off 201.89ms（省 37.4%）、pass / score 全部一致、两边准确率均 6/6**
+（单机估算，数字仅代表当次运行）。逐页数据与 `styleToggle` 明细见
 [`benchmarks/results.md`](../benchmarks/results.md)。结果文件带生成时间与浏览器 channel，
 换机器/换浏览器后耗时和风格分会有小幅变化，准确率应保持 100%。
 
@@ -203,4 +245,6 @@ fail 夹具**不要**用上面的脚本：它的 `design.png` 必须保留原版
 - 样本小、页面简化：只能抓「闭环绕过了明显错误」这类回归，不衡量真实页面还原质量；
 - 阈值固定（`tolerance=24`、`threshold=0.01`）：基准分数变化先怀疑渲染差异，再调阈值；
 - fail 夹具只覆盖「配色漂移」与「尺寸/间距/元素缺失」两类，阴影、字体、响应式断点没有覆盖；
-- 风格分只记录不判定，`06-layout-fail` 的布局改动对风格分影响很小（0.97），不要用风格分当门禁。
+- 风格分只记录不判定，`06-layout-fail` 的布局改动对风格分影响很小（0.97），不要用风格分当门禁；
+- style on/off 的毫秒数只测本机、6 个 `320×240` 小图，并用「同进程重复取中位数」压噪声，不是统计基准；
+  它只能证明 style=false 不改变 pass/score/accuracy，不代表真实大页面的节省比例。

@@ -1,7 +1,7 @@
 # 使用 dsh-ui-restore
 
 目标：把「前端 UI 还原」跑成一个可复现的闭环——画师按设计源实现，验收者用截图、像素差异、
-样式探针量化判定，最后产出一份能交给人的报告。
+样式/几何探针量化判定，最后产出一份能交给人的报告。
 
 ## 1. 快速开始
 
@@ -198,6 +198,7 @@ v2 灰度化 ≤0.85、v2 红蓝互换 ≤0.90。
 风格指标只作证据：`pass` 仍只由 `diffRatio <= threshold` 决定，`style` 不参与判定，
 也不改动既有字段；阈值与权重集中在 `lib/style.js` 的 `STYLE_CONSTANTS`。
 完整的 `style` 会同时写进 `diff.json` 与 `meta.json`，`ui_report` 据此渲染「风格指标」段。
+需要更快时可用 `ui_diff.style = false` 跳过风格指标（见 §3.2.2）；截图与像素 diff 不受影响。
 需要脚本化复用时可直接调用纯函数 `analyzeStyle(imageBuffer)` / `compareStyles(refBuffer, outBuffer)`
 （不启动浏览器；PNG/JPEG 统一走 `lib/image.js` 的 `decodeImage`，PNG 解码器与 JPEG 解码依赖见该模块头部说明）。
 
@@ -222,6 +223,20 @@ v2 灰度化 ≤0.85、v2 红蓝互换 ≤0.90。
   若同时没有 `design`，会报清晰错误，不会静默产出结论。
 - 报告「夹具声明」会写风格基线路径 + SHA-256，并注明「仅作风格参考，不参与像素判定」。
 
+### 3.2.2 风格指标开关（`ui_diff.style`，0.7.0）
+
+风格指标默认计算，但可以在调用时显式关掉；它是**性能开关**，不是判定开关：
+
+```json
+{ "design": "<设计图 PNG/JPEG>", "shot": "<run>/shot.png", "profile": "<档案 id>", "run": "<runRoot>/<页面>-r1", "style": false }
+```
+
+- `style: true`（默认）：像素 diff + 风格指标都算，`diff.json` / `meta.json` 写 `style`，报告展示「风格指标」段。
+- `style: false`：跳过 `analyzeStyle` / `compareStyleAnalyses`；`diff.json` / `meta.json` 不写 `style`，改标 `styleSkipped: true`。同一 run 目录复跑时会**清除上一轮遗留的 `style`**（`diff.json` 每次整文件覆盖，`meta.json` 合并时显式删除旧 `style`），报告不会把旧风格证据当成本轮。
+- **不变**：截图、像素 diff、`score` / `diffRatio` / 差异区域 / `pass` 全部照旧。benchmark 用同页 style on/off 对照验证 `pass` / `score` 完全一致，两边准确率都是 6/6（见 `benchmarks/results.md`）。
+- 省掉的只是风格分析这一段（本机 benchmark 合计约 37%，单机数字仅供参考），**不是截图或像素比对**。**不要为了性能关闭截图或像素比对**，也不要跳过 `ui_diff` 或放宽阈值。
+- 非布尔值会告警并回退默认 `true`；没有 `design` 时 `style=false` 会直接报错——此时风格指标就是唯一产物，不能跳过（见 §3.2.1）。
+
 ### 3.3 线上 URL（把线上/参考页当基准）
 
 没有设计图、但有可访问的线上页面或已验收的参考页时：
@@ -241,7 +256,7 @@ v2 灰度化 ≤0.85、v2 红蓝互换 ≤0.90。
 1. 规则门禁：跑档案 `rules` 里 `required` 的命令；
 2. 基准页：挑「三同」基准页截一张，作为参照；
 3. 审计探针：`ui_probe` 审计模式检查溢出、硬编码色、字号/间距分布、缺 alt、焦点、空态；
-4. 规范契约：把设计规范写成 ui-spec（字号、主色、控件高度、圆角等），走契约模式。
+4. 规范契约：把设计规范写成 ui-spec（字号、主色、控件高度、圆角等），走契约模式；尺寸/重叠/裁剪类的硬指标用 `expect` 几何断言（见 §3.6）。
 
 ### 3.5 无参考：设计师自主设计（`design.mode = "from-scratch"`）
 
@@ -287,6 +302,71 @@ Paper 出图是可选项：**用户明确同意 + 会话里有 Paper MCP 写工�
 `mock.html` + `mock.png` + `ui-spec.json`，并在报告里写清没有 Paper 出图。
 Paper 写类工具在普通验收流程里仍然禁用（见 3.1），设计模式只是允许「新建设计产物」这一次写操作。
 
+### 3.6 几何断言（ui-spec 的 `expect`，0.7.0）
+
+契约模式除了逐属性比对 `getComputedStyle`，还可以在 `elements[].expect` 里声明几何断言。它们在页面上下文用真实布局计算（`getBoundingClientRect` + `getComputedStyle` + 祖先 `overflow`），**不截图也能抓住元素重叠、被裁剪、跑出视口、尺寸不符、不可见**这类布局问题。
+
+| 字段 | 类型 | 检查内容 | 容差 / 判失败 |
+| --- | --- | --- | --- |
+| `bbox` | `{ width, height, tolerance? }` | `getBoundingClientRect()` 的宽高 | `width` / `height` 为非负数字（px），`tolerance` 缺省 `1`；任一方向偏差 > tolerance 判失败 |
+| `withinViewport` | `true` | 元素矩形是否完整落在视口 `0,0–innerWidth,innerHeight` | 允许 0.5px 误差；任一边越界判失败 |
+| `noOverlap` | 选择器字符串或非空字符串数组 | 与每个目标元素（`querySelector` 第一个匹配）的矩形是否相交 | 相交面积 > 0.01px² 判失败；目标选择器不存在也判失败 |
+| `notClipped` | `true` | 是否被 `overflow: hidden/auto/scroll/clip/overlay` 的祖先裁剪 | 允许 0.5px 误差；任一裁剪祖先的可视区装不下元素就失败 |
+| `visible` | `true` | `display` / `visibility` / 自身或祖先 `opacity` / 矩形面积 | `display:none`、`visibility:hidden/collapse`、`opacity<=0`、宽或高为 0 都判失败 |
+
+- 所有字段可选；没声明的字段不检查，`expect` 整体缺省时逐属性检查语义完全不变。
+- `expect` 进入 ui-spec 校验：未知字段、类型错误、`bbox` 缺宽高、`noOverlap` 为空等会在**起浏览器之前**直接报 `ui-spec 非法`，不会静默跳过。
+- 示例（与 `examples/static-demo/ui-spec.json` 一致）：
+
+```json
+{
+  "selector": ".sidebar",
+  "label": "侧栏",
+  "properties": { "width": "200px" },
+  "expect": {
+    "bbox": { "width": 200, "height": 900, "tolerance": 1 },
+    "withinViewport": true,
+    "visible": true
+  }
+}
+```
+
+失败格式：`ui_probe` 契约模式的返回体带一份几何摘要
+
+```json
+{
+  "geometry": {
+    "checked": 3,
+    "failed": 1,
+    "failures": [
+      {
+        "selector": ".sidebar",
+        "label": "侧栏",
+        "check": "bbox",
+        "expected": "width 200px × height 900px（容差 ±1px）",
+        "actual": "width 200px × height 860px",
+        "reason": "高度 860px 与期望 900px 相差 -40px"
+      }
+    ]
+  }
+}
+```
+
+- `checked`：本次实际检查的几何项数量（`noOverlap` 每个目标各算一项；selector 缺失的元素不计）；`failed`：失败条数；`failures[]` 每项固定带 `selector` / `check` / `expected` / `actual` / `reason`，有 `label` 时一并带出。
+- **完整证据**在 `<run>/probe.json` 的 `geometry[]`（只收失败项），每条结构同上；元素矩形另见 `rects`。
+  `probe.json` 的 `geometry` 是**数组**，没有 `geometry.failed` 字段；`checked` / `failed` 计数只出现在 `ui_probe` 的工具返回摘要里。
+- 几何结果**不进入** `checks` / `summary` / `selectorMisses`，也不改变 `ui_diff` 的 `pass`。它是独立证据：验收要单独看 `geometry.failed`（见 §5 判定硬门槛），findings 引用 `probe.json → geometry[i]`；`ui_report` 目前不单列几何段，不要把属性 summary 当成几何结论。
+
+**和截图的边界（不要混用职责）**
+
+| 想抓的问题 | 首选证据 | 说明 |
+| --- | --- | --- |
+| 元素重叠 / 被裁剪 / 跑出视口 / 尺寸不符 / 显隐 | 几何断言（`expect`） | 结构化、可重复、不用截图就能定位；截图只能「看出来」，难以稳定量化 |
+| 颜色 / 字号 / 间距 / 圆角 / 显示属性 | 逐属性契约（`properties`） | `getComputedStyle` 精确比对，几何断言不替代 |
+| 设计稿像素还原、字体渲染/字形差、图片裁切与质量、阴影、渐变、纹理、动效终态 | 截图 + `ui_diff` | 计算样式与几何都看不到最终渲染结果，必须靠截图/像素差异 |
+
+**优先级不是替代**：能结构化（属性 + 几何）就先结构化，定位快、误报低；但**截图仍是视觉/渲染类的最终证据，不得为了省时间删减**。不要用「几何全过」代替「与设计稿一致」，也不要为了性能跳过截图或像素比对——`ui_diff` 的 `style=false` 只省风格指标（见 §3.2.2），截图与像素 diff 照跑。
+
 ## 4. 一轮闭环的动作序列
 
 页面没有设计稿、走设计模式时，先在实现前加一个设计阶段（设计评审 `pass` 并冻结后再进下面的主表）：
@@ -305,13 +385,16 @@ Paper 写类工具在普通验收流程里仍然禁用（见 3.1），设计模�
 | --- | --- | --- | --- |
 | 0 | 画师 | 跑档案 `rules` 的 `required` 命令 | 命令输出 / 退出码 |
 | 1 | 画师 | `ui_capture` 截当前实现 | `<run>/shot.png` |
-| 2 | 验收者 | `ui_probe`：有 ui-spec 走契约，否则审计 | `<run>/probe.json` |
+| 2 | 验收者 | `ui_probe`：有 ui-spec 走契约（逐属性 + `expect` 几何断言），否则审计 | `<run>/probe.json`（几何失败另见 `geometry[]`） |
 | 3 | 验收者 | 有设计源时 `ui_diff`（Paper 直读可省略） | `<run>/diff.json` + 热力图 |
 | 4 | 验收者 | 按门槛判定：`pass` / `needs_revision` / `blocked` | findings |
 | 5 | 画师 | 只修 inScope，不改期望值/阈值 | 新截图 |
 | 6 | 验收者 | `ui_report` 生成报告 | `<run>/report.md` + `report.html` |
 
-同一页面的所有轮次复用**同一个 run 目录**，分数历史会自动累积。
+同一页面的所有轮次复用**同一个 run 目录**，分数历史会自动累积。复跑时 `diff.json` 整文件覆盖、
+`meta.json` 浅合并：本次运行有的字段会覆盖旧值；`ui_diff.style=false` 会**清除上一轮的 `style`**
+并改标 `styleSkipped: true`，反之 `style=true` 会清掉上一轮的 `styleSkipped`，因此 `meta.json`
+始终描述本轮可展示的证据，报告不会回显旧风格指标。
 
 页面要连真实接口时，视觉收敛后再加一个接线阶段：
 
@@ -335,7 +418,7 @@ Paper 写类工具在普通验收流程里仍然禁用（见 3.1），设计模�
 - 风格分（`ui_diff` 的 `style.score`）只作证据，不进入合格线、不改变 `pass`。参考分档：≥0.95 很接近 /
   0.90–0.95 可用 / 0.80–0.90 差异明显 / <0.80 回归明显（见 §3.2）；用于发现「像素够像但风格不像」的回归。
 - `maxRounds`：允许的最大轮次，默认 3；由队长执行，插件只透出。
-- 判定硬门槛：合格线达标 + 探针 high 归零 + selector miss 已补齐/说明 + 高严重度差异区域逐项对照。
+- 判定硬门槛：合格线达标 + 探针 high 归零 + 几何断言无失败（`ui_probe` 返回体 `geometry.failed = 0`，或逐条写明可接受理由并留证）+ selector miss 已补齐/说明 + 高严重度差异区域逐项对照。
 - 设计层门槛（仅 `design.mode = from-scratch`）：设计包齐全（`design.json` / `ui-spec.json` /
   `mock.png` / `design.md`）、实现与 `mock.png` 达标、mock 与实现同设备档、报告如实写「设计源 = 设计包」。
 - 收敛即停；连续两轮提升很小或超过 `maxRounds` 视为停滞，剩余差异分「必改 / 可接受 / 需产品确认」
@@ -503,7 +586,7 @@ diff 低于合格线四项；这些数字用于 CI 可视化，最终判定仍�
 | 风格基线 | 档案 `styleBaseline` 的路径、SHA-256 与用途（仅风格参考，不参与像素判定） |
 | 基线对比 | 基线名、保存 / 对比时间、分数与是否通过（来自 `<run>/baseline/*/compare.json`）；没有可采信的对比结果时整段省略 |
 | 差异区域 | 按 severity → 面积排序的连通域，含坐标、尺寸、像素占比 |
-| 属性差异 | 契约模式的逐属性 `expected / actual / delta / severity` 表 |
+| 属性差异 | 契约模式的逐属性 `expected / actual / delta / severity` 表；几何断言失败不在本表，见 `probe.json → geometry[]` |
 | 探测发现 | 审计问题与字号/间距/颜色分布 |
 | 修复清单 | 按优先级收敛到关键项 |
 | 证据身份 | 会话 cwd / 会话 id / 调用 id 与时间 / design 与 shot 的 SHA-256 |
@@ -527,6 +610,9 @@ diff 低于合格线四项；这些数字用于 CI 可视化，最终判定仍�
 | 证据里的哈希/会话 id 对不上 | 图被换过或不是同一会话验的；重新截图并重跑 `ui_diff`，不要把旧报告当本轮证据 |
 | 差异区域很碎 | 页面有整体位移（padding 改动等）时会出现多条细区域；按面积与 severity 排序看 |
 | 风格分低但像素还原度很高 | 风格指标只提示色板/明暗/纹理差异（如参考图有渐变、阴影、纹理，被像素容差吸收），不改变判定；按 `style.notes` 的方向核对对应属性 |
+| 几何断言失败，但 `summary.failed` 是 0 | 正常：几何是独立证据，不混进属性 summary。看 `ui_probe` 返回体 `geometry.failed` 或 `probe.json → geometry[]`，逐条修或在 findings 写明可接受理由 |
+| 为了快，只跑探针、省掉截图行不行 | 不行。几何 + 属性只覆盖布局与计算样式；像素还原、字体渲染、图片裁切、阴影/纹理、动效终态仍以截图 + `ui_diff` 为最终证据，不得为省时间删减 |
+| `ui_diff` 关掉 `style` 能快多少，会影响准确率吗 | `style: false` 只跳过风格分析（本机 benchmark 合计约 37%），`pass` / `score` / 准确率不变；它不关截图，也不跳过像素 diff |
 | 基线和设计图 diff 有什么区别 | 设计图 diff 判断「像不像设计」，决定本轮 pass；基线 diff 判断「有没有回归」，用建基线时冻结的合格线单独判定。两者可同时存在，报告分两段输出（见 §5C） |
 | `baseline compare` 退出码是 2 | 分数低于基线合格线（drift）：先看 `compare-diff.png` 定位回归；确认是有意改版后再重新 `save`，不要为了退出码 0 而放宽合格线 |
 | 重新 `save` 后报告里没有基线段 | 基线已被更新，旧 `compare.json` 被判为 stale 并忽略；重新跑一次 `baseline compare` 即可 |

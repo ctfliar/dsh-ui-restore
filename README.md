@@ -1,7 +1,7 @@
 # dsh-ui-restore
 
 把「前端 UI 还原」做成 DeepSeek Harness 里的可复用多智能体闭环：一个 agent 按设计源实现页面，
-另一个 agent 用截图 + 像素差异 + 样式探针做量化验收，产出一份能交给人的报告。支持 **Paper 直读 /
+另一个 agent 用截图 + 像素差异 + 样式/几何探针做量化验收，产出一份能交给人的报告。支持 **Paper 直读 /
 设计图 / 线上参考页 / 无素材 / 设计模式（无参考自主设计）** 五种设计源，适用于本仓库所有前端页面。
 
 - 文档导航：[安装](docs/INSTALL.md) · [使用](docs/USAGE.md) · [插件详情](docs/DETAIL.md) · [Paper MCP](docs/paper-mcp.md) · [设计源](docs/design-sources.md) · [知识库](docs/knowledge/README.md) · [E2E/CI](docs/e2e.md) · [小基准](docs/benchmark.md)
@@ -13,8 +13,9 @@
 | --- | --- | --- |
 | 截图 | `ui_capture` | Playwright Chromium / 系统 Chrome / Edge；整页/元素；返回 PNG 路径与真实像素尺寸 |
 | 像素差异 | `ui_diff` | 等比对齐到设计画布后逐像素比较；score、差异率、连通域、热力图、左右对照；纯 Node 无 native 依赖 |
-| 风格指标 | `ui_diff` / `ui_report` | 参考 vs 产出的色板、明度、饱和、边缘密度、填充率与风格分；写进 `diff.json` / `meta.json`，报告新增「风格指标」段；**只作证据，不改 `pass` 判定** |
+| 风格指标 | `ui_diff` / `ui_report` | 参考 vs 产出的色板、明度、饱和、边缘密度、填充率与风格分；写进 `diff.json` / `meta.json`，报告新增「风格指标」段；**只作证据，不改 `pass` 判定**。默认计算，`style: false` 可跳过（只省风格分析，不影响 `pass`） |
 | 样式探针 | `ui_probe` | 契约模式逐属性对比 `getComputedStyle`（`expected/actual/delta/severity`）；审计模式查溢出/硬编码色/字号间距/缺 alt/焦点/空态 |
+| 几何断言 | `ui_probe` | ui-spec `elements[].expect` 声明 `bbox` / `withinViewport` / `noOverlap` / `notClipped` / `visible`，在真实布局上验证；**无截图也能抓布局问题**，失败项进 `probe.json → geometry[]`，工具返回体另给 `geometry` 摘要 |
 | 验收报告 | `ui_report` | Markdown + 单文件 HTML（无 JS、无外链、可打印），含三图、风格指标、差异表、属性表、修复清单、夹具声明；可选 `formats` 追加 SARIF 2.1.0 / JUnit XML |
 | 基线管理 | `scripts/baseline.mjs` | `save` / `compare` / `list`：把「和上次验收通过的截图比」做成可复用动作；`compare.json` 进入报告「基线对比」段；旧基线自动归档到 `history/`，不删除 |
 | 编排 | 5 个 Agent 预设 | 队长（编排）/ 设计师（无参考时自主设计并产出设计包）/ 画师（实现）/ 接线者（接真实接口）/ 验收者（只读 + shell 跑 rules 门禁） |
@@ -114,6 +115,8 @@ node scripts/paper-to-ui-spec.mjs --file <fileId> --artboard <nodeId> --dry-run 
 小基准是 **smoke benchmark（不是行业基准）**：`benchmarks/` 下 6 个静态夹具（4 个应 pass、2 个应 fail）
 在 CI 的 e2e 之后跑同一条命令，量化「验得准不准」。当前结果 **6/6（accuracy 100%）、假通过 0、假失败 0**，
 逐页数据见 [`benchmarks/results.md`](benchmarks/results.md)，用法与夹具维护见 **[docs/benchmark.md](docs/benchmark.md)**。
+0.7.0 起 benchmark 另做同页 style on/off 对照：`pass` / `score` 完全一致，两边准确率均 6/6；
+`style: false` 单机合计省约 37%，省掉的只是风格分析，**不省截图与像素 diff**。
 
 ## 基线管理
 

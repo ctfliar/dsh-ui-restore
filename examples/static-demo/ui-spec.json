@@ -24,6 +24,10 @@
         "paddingLeft": 16,
         "borderRadius": "6px",
         "height": "34px"
+      },
+      "expect": {
+        "visible": true,
+        "withinViewport": true
       }
     },
     {
@@ -41,6 +45,11 @@
       "properties": {
         "width": "200px",
         "backgroundColor": "#0f172a"
+      },
+      "expect": {
+        "bbox": { "width": 200, "height": 900, "tolerance": 1 },
+        "withinViewport": true,
+        "visible": true
       }
     },
     {

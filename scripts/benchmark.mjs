@@ -15,6 +15,11 @@
  *   benchmarks/results.md     人读结果
  * 逐页截图、热力图、对照图与 diff/probe 快照写到 output/benchmark/<时间戳>/。
  *
+ * 另外做一组「同页 style on/off」耗时对照（ui_diff 的 style 开关）：
+ * 同一份设计图/截图分别只跑像素 diff（style=off）与 diff+风格指标（style=on），
+ * 重复多次取中位数，断言两次的 pass/score 完全一致、准确率不变；数字是单机估算，
+ * 只证明「关掉风格指标确实省时且不改变判定」，不是统计基准。
+ *
  * 任一夹具判定与 label 不一致时退出码非 0；`--allow-fail` 只报告不红（本地调参用）。
  *
  * 用法：
@@ -51,6 +56,9 @@ const DIFF_THRESHOLD = 0.01;
 const SETTLE_MS = 100;
 const POSITIONING = '这是 smoke benchmark（冒烟级小基准），不是行业基准：夹具只有 6 个、页面刻意简化，'
   + '只验证验收闭环在已知答案上判得准不准，不代表真实项目的视觉验收覆盖率。';
+const STYLE_TOGGLE_REPEATS = 3;
+const STYLE_TOGGLE_NOTE = '单机一次运行估算（同一进程内重复取中位数），不是统计基准；数字随机器负载波动，'
+  + '只用于证明 style=false 确实省时且不改变 pass/score/准确率。';
 
 const argv = process.argv.slice(2);
 const allowFail = argv.includes('--allow-fail');
@@ -89,6 +97,17 @@ function round(value, digits = 4) {
 
 function percent(value) {
   return `${(value * 100).toFixed(1)}%`;
+}
+
+function timed(fn) {
+  const start = process.hrtime.bigint();
+  const value = fn();
+  return { value, ms: Number(process.hrtime.bigint() - start) / 1e6 };
+}
+
+function median(values) {
+  const sorted = [...values].sort((a, b) => a - b);
+  return sorted[Math.floor(sorted.length / 2)];
 }
 
 function fail(message) {
@@ -167,8 +186,41 @@ function evaluateFixture(fixture, shotBuffer, probeResult, artifacts) {
     fail(`${fixture.id} design.png 尺寸 ${designSize.width}×${designSize.height} 与截图 ${shotSize.width}×${shotSize.height} 不一致`);
   }
 
-  const diff = diffImages(designBuffer, shotBuffer, { tolerance: DIFF_TOLERANCE, threshold: DIFF_THRESHOLD });
-  const style = compareStyleAnalyses(analyzeStyle(designBuffer), analyzeStyle(shotBuffer), { locale: 'zh' });
+  // 同页 style on/off 对照：off 只跑像素 diff；on 额外跑两份 analyzeStyle + compareStyleAnalyses。
+  // 每条路径重复多次取中位数，降低单机噪声；每次都比对 pass/score，任何不一致直接让基准失败。
+  const diffOptions = { tolerance: DIFF_TOLERANCE, threshold: DIFF_THRESHOLD };
+  const offRuns = [];
+  const onRuns = [];
+  const styleRuns = [];
+  let diff;
+  let style;
+  let styleOnDiff;
+  for (let index = 0; index < STYLE_TOGGLE_REPEATS; index += 1) {
+    const off = timed(() => diffImages(designBuffer, shotBuffer, diffOptions));
+    offRuns.push(off.ms);
+    diff = off.value;
+
+    const on = timed(() => {
+      const diffResult = diffImages(designBuffer, shotBuffer, diffOptions);
+      const styleResult = timed(() => compareStyleAnalyses(
+        analyzeStyle(designBuffer),
+        analyzeStyle(shotBuffer),
+        { locale: 'zh' },
+      ));
+      return { diffResult, styleResult };
+    });
+    onRuns.push(on.ms);
+    styleRuns.push(on.value.styleResult.ms);
+    style = on.value.styleResult.value;
+    styleOnDiff = on.value.diffResult;
+    if (styleOnDiff.pass !== diff.pass || styleOnDiff.score !== diff.score) {
+      fail(`${fixture.id} style on/off 的 pass/score 不一致：on=${styleOnDiff.pass}/${styleOnDiff.score}，off=${diff.pass}/${diff.score}`);
+    }
+  }
+  const offMs = median(offRuns);
+  const onMs = median(onRuns);
+  const styleMs = median(styleRuns);
+
   writeFileSync(artifacts.diff, diff.diffPng);
   writeFileSync(artifacts.sideBySide, diff.sideBySidePng);
 
@@ -212,12 +264,71 @@ function evaluateFixture(fixture, shotBuffer, probeResult, artifacts) {
       pass: probePass,
     },
     style: { score: style.score, deltas: style.deltas },
+    styleToggle: {
+      repeats: STYLE_TOGGLE_REPEATS,
+      onMs: round(onMs, 2),
+      offMs: round(offMs, 2),
+      styleMs: round(styleMs, 2),
+      passOn: styleOnDiff.pass,
+      passOff: diff.pass,
+      scoreOn: styleOnDiff.score,
+      scoreOff: diff.score,
+      passEqual: styleOnDiff.pass === diff.pass,
+      scoreEqual: styleOnDiff.score === diff.score,
+    },
     artifacts: {
       design: rel(fixture.designPath),
       shot: rel(artifacts.shot),
       diff: rel(artifacts.diff),
       sideBySide: rel(artifacts.sideBySide),
     },
+  };
+}
+
+/**
+ * 汇总 style on/off 对照：耗时来自逐页中位数求和；准确率分别用 on/off 的像素 pass
+ * 与探针 pass 重算，证明关掉风格指标不会改变判定。
+ */
+function summarizeStyleToggle(results) {
+  const toggles = results.map((result) => result.styleToggle);
+  const totalMs = (key) => round(toggles.reduce((sum, toggle) => sum + toggle[key], 0), 2);
+  const accuracyOf = (passKey) => {
+    const outcomes = results.map((result) => ({
+      expected: result.expected,
+      actual: result.styleToggle[passKey] && result.probe.pass ? 'pass' : 'fail',
+    }));
+    const correct = outcomes.filter((entry) => entry.expected === entry.actual).length;
+    return {
+      correct,
+      accuracy: round(correct / outcomes.length),
+      accuracyText: `${correct}/${outcomes.length}（${percent(correct / outcomes.length)}）`,
+      falsePass: outcomes.filter((entry) => entry.expected === 'fail' && entry.actual === 'pass').length,
+      falseFail: outcomes.filter((entry) => entry.expected === 'pass' && entry.actual === 'fail').length,
+    };
+  };
+  const on = accuracyOf('passOn');
+  const off = accuracyOf('passOff');
+  const onMs = totalMs('onMs');
+  const offMs = totalMs('offMs');
+  const styleMs = totalMs('styleMs');
+  return {
+    repeats: STYLE_TOGGLE_REPEATS,
+    onMs,
+    offMs,
+    styleMs,
+    savingsMs: round(onMs - offMs, 2),
+    savingsText: onMs > 0 ? percent(1 - offMs / onMs) : '0.0%',
+    styleShare: onMs > 0 ? round(styleMs / onMs, 4) : 0,
+    passEqual: toggles.every((toggle) => toggle.passEqual),
+    scoreEqual: toggles.every((toggle) => toggle.scoreEqual),
+    accuracyOn: on.accuracyText,
+    accuracyOff: off.accuracyText,
+    falsePassOn: on.falsePass,
+    falsePassOff: off.falsePass,
+    falseFailOn: on.falseFail,
+    falseFailOff: off.falseFail,
+    accuracyUnchanged: on.accuracy === off.accuracy && on.falsePass === off.falsePass && on.falseFail === off.falseFail,
+    note: STYLE_TOGGLE_NOTE,
   };
 }
 
@@ -247,6 +358,7 @@ function summarize(results, meta) {
     avgStyleScore: average(results.map((result) => result.style.score)),
     avgStyleScorePass: average(expectedPass.map((result) => result.style.score)),
     avgStyleScoreFail: average(expectedFail.map((result) => result.style.score)),
+    styleToggle: summarizeStyleToggle(results),
     elapsedMs: meta.elapsedMs,
     sessionMs: meta.sessionMs,
     channel: channelLabel(meta.channel),
@@ -273,6 +385,7 @@ function buildMarkdown(results, summary, meta) {
   lines.push(`| 假失败（预期 pass → 实际 fail） | ${summary.falseFail} |`);
   lines.push(`| diff 通过 / 探针通过 | ${summary.diffPass}/${summary.fixtures} · ${summary.probePass}/${summary.fixtures} |`);
   lines.push(`| 平均风格分 | ${summary.avgStyleScore.toFixed(4)}（pass 组 ${summary.avgStyleScorePass.toFixed(4)} / fail 组 ${summary.avgStyleScoreFail.toFixed(4)}） |`);
+  lines.push(`| style on/off 耗时 | on ${summary.styleToggle.onMs.toFixed(2)}ms · off ${summary.styleToggle.offMs.toFixed(2)}ms（省 ${summary.styleToggle.savingsText}） |`);
   lines.push(`| 总耗时 | ${fmtMs(summary.elapsedMs)}（一次 launch ${fmtMs(summary.sessionMs)}，浏览器 ${summary.channel || '未知'}） |`);
   lines.push(`| 环境 | Node ${process.version} · ${process.platform} ${process.arch} |`);
   lines.push('');
@@ -287,6 +400,32 @@ function buildMarkdown(results, summary, meta) {
       + `${result.style.score.toFixed(4)} | ${fmtMs(result.ms)} | ${result.correct ? '✅ 与预期一致' : '❌ 与预期不一致'} |`,
     );
   }
+  lines.push('');
+  lines.push('## 风格指标开关（style on/off）');
+  lines.push('');
+  lines.push(`> ${summary.styleToggle.note}`);
+  lines.push(`> 每条路径重复 ${summary.styleToggle.repeats} 次取中位数；style=on = 像素 diff + 风格指标，style=off = 只跑像素 diff。`);
+  lines.push('');
+  lines.push('| 夹具 | style=on | style=off | 其中风格指标 | 省时 | pass/score 一致 |');
+  lines.push('| --- | --- | --- | --- | --- | --- |');
+  for (const result of results) {
+    const toggle = result.styleToggle;
+    const saving = toggle.onMs > 0 ? percent(1 - toggle.offMs / toggle.onMs) : '0.0%';
+    lines.push(
+      `| \`${result.id}\` | ${toggle.onMs.toFixed(2)}ms | ${toggle.offMs.toFixed(2)}ms | `
+      + `${toggle.styleMs.toFixed(2)}ms | ${saving} | ${toggle.passEqual && toggle.scoreEqual ? '✅ 一致' : '❌ 不一致'} |`,
+    );
+  }
+  lines.push(
+    `| **合计** | **${summary.styleToggle.onMs.toFixed(2)}ms** | **${summary.styleToggle.offMs.toFixed(2)}ms** | `
+    + `**${summary.styleToggle.styleMs.toFixed(2)}ms** | **${summary.styleToggle.savingsText}** | `
+    + `**${summary.styleToggle.passEqual && summary.styleToggle.scoreEqual ? '✅ 全部一致' : '❌ 存在差异'}** |`,
+  );
+  lines.push('');
+  lines.push(`- 准确率：style=on ${summary.styleToggle.accuracyOn} · style=off ${summary.styleToggle.accuracyOff}；`
+    + `假通过 ${summary.styleToggle.falsePassOn}→${summary.styleToggle.falsePassOff}，`
+    + `假失败 ${summary.styleToggle.falseFailOn}→${summary.styleToggle.falseFailOff}；`
+    + `${summary.styleToggle.accuracyUnchanged ? '判定与准确率不变。' : '判定或准确率改变（基准失败）。'}`);
   lines.push('');
   lines.push('## 夹具说明');
   lines.push('');
@@ -400,6 +539,13 @@ async function main() {
     launchCount,
   });
   const meta = { generatedAt, outDir };
+  const toggleSummary = summary.styleToggle;
+  if (!toggleSummary.passEqual || !toggleSummary.scoreEqual || !toggleSummary.accuracyUnchanged) {
+    fail(
+      `style on/off 对照未达标：passEqual=${toggleSummary.passEqual} · scoreEqual=${toggleSummary.scoreEqual}`
+      + ` · accuracyUnchanged=${toggleSummary.accuracyUnchanged}（on ${toggleSummary.accuracyOn} / off ${toggleSummary.accuracyOff}）`,
+    );
+  }
   const payload = {
     tool: TOOL_NAME,
     version: TOOL_VERSION,
@@ -428,6 +574,12 @@ async function main() {
   console.log(`准确率：${summary.accuracyText}`);
   console.log(`假通过：${summary.falsePass} · 假失败：${summary.falseFail}`);
   console.log(`平均风格分：${summary.avgStyleScore.toFixed(4)}（pass 组 ${summary.avgStyleScorePass.toFixed(4)} / fail 组 ${summary.avgStyleScoreFail.toFixed(4)}）`);
+  console.log(
+    `style on/off：on ${toggleSummary.onMs.toFixed(2)}ms · off ${toggleSummary.offMs.toFixed(2)}ms`
+    + `（省 ${toggleSummary.savingsText}，风格指标占 ${percent(toggleSummary.styleShare)}）`
+    + ` · pass/score ${toggleSummary.passEqual && toggleSummary.scoreEqual ? '全部一致' : '存在差异'}`
+    + ` · 准确率 on ${toggleSummary.accuracyOn} / off ${toggleSummary.accuracyOff}`,
+  );
   console.log(`耗时：${fmtMs(summary.elapsedMs)}（一次 launch ${fmtMs(summary.sessionMs)} · channel=${summary.channel || '未知'}）`);
   console.log(`结果：${rel(RESULTS_MD)} · ${rel(RESULTS_JSON)}`);
   console.log(`产物：${rel(outDir)}`);
