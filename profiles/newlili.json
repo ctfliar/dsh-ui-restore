@@ -1,0 +1,34 @@
+{
+  "id": "newlili",
+  "label": "新丽丽（newlili）",
+  "baseUrl": "",
+  "devices": [
+    { "id": "desktop", "width": 1440, "height": 900, "dpr": 1 },
+    { "id": "mobile", "width": 390, "height": 844, "dpr": 2 }
+  ],
+  "thresholds": { "score": 0.97, "maxRounds": 3 },
+  "rules": [],
+  "tokens": { "files": [], "prefix": "--" },
+  "baseline": { "pages": [] },
+  "designSource": {
+    "kind": "none",
+    "artboard": "",
+    "path": "",
+    "note": "有设计图/Paper 后改成 image 或 mcp，并填 path/artboard"
+  },
+  "design": {
+    "mode": "reference",
+    "brief": "",
+    "styleRefs": [],
+    "outputs": ["spec", "mock"]
+  },
+  "api": {
+    "source": "none",
+    "env": "test",
+    "enabled": false,
+    "allow": [],
+    "authEnv": ""
+  },
+  "knownIssues": [],
+  "notes": "工作区 D:\\work\\project\\newlili；产物落 output/ui-restore；案例写 docs/knowledge（junction 到 dsh-ui-restore 仓库）。"
+}
