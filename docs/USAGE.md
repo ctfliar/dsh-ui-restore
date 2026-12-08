@@ -566,7 +566,7 @@ node scripts/baseline.mjs list --run output/ui-restore/run-20261130-101500
 
 ## 5D. CI 导出：SARIF 与 JUnit（0.6.0）
 
-`ui_report` 默认仍只写 `report.md` + `report.html`。要接 CI，用可选参数 `formats` **追加**机器可读报告：
+`ui_report` 默认仍只写 `report.md` + `report.html`（外加自包含副本 `report.inline.html`，见 §6）。要接 CI，用可选参数 `formats` **追加**机器可读报告：
 
 ```json
 { "run": "output/ui-restore/run-20261130-101500", "formats": ["sarif", "junit"] }
@@ -578,11 +578,13 @@ node scripts/baseline.mjs list --run output/ui-restore/run-20261130-101500
 | --- | --- | --- |
 | `markdown`（默认） | `report.md` | 给人和 agent 引用；**始终生成** |
 | `html`（默认） | `report.html` | 单文件、无 JS、无外链；**始终生成** |
+| （始终附带） | `report.inline.html` | 自包含副本：图片 `data:image/*;base64` 内联；**始终生成**，供 DSH 预览器 / HTTP 场景，见 §6 |
 | `sarif` | `report.sarif.json` | SARIF 2.1.0，接 GitHub code scanning 等静态分析入口 |
 | `junit` | `report.junit.xml` | JUnit XML，接 CI 测试报告面板 |
 
 - **默认行为不变**：不传 `formats` 时不会多出 `report.sarif.json` / `report.junit.xml`；
   `markdown` / `html` 是既有产物，始终生成，`formats` 只决定是否追加 CI 导出。
+  自包含 `report.inline.html` 与图片资产校验不受 `formats` 影响，每次都会执行。
 - `formats` 必须是数组；未知项（例如拼错的 `pdf`）直接报错，不会静默忽略。
 - **SARIF**：`version: "2.1.0"`。每个失败的 probe 属性一条 `result`（`ruleId = ui-restore/probe-check`）、
   每个 `selectorMisses` 一条（`ui-restore/selector-miss`）、每个审计问题按 `kind` 一条
@@ -629,6 +631,25 @@ diff 低于合格线四项；这些数字用于 CI 可视化，最终判定仍�
 
 ## 6. 怎么读 report.html
 
+`ui_report` 每次产出两份 HTML，章节与判定完全一致，只是图片的取法不同：
+
+| 文件 | 图片引用方式 | 适用场景 |
+| --- | --- | --- |
+| `report.html` | 同目录相对路径（`src="shot.png"`），图片单独存放 | 本地双击、和 run 目录一起归档；文件小、图片可单独复用 |
+| `report.inline.html` | `data:image/*;base64` 内联，整份报告零文件依赖 | **DSH 预览器、HTTP 静态服务、把单个 HTML 转发给别人**等相对路径可能失效的场景 |
+
+> h5-search-scene 复盘的教训：`report.html` 在 `file://` 下能加载图片，但在预览器/HTTP 里
+> 换个 URL 前缀就只剩破图。现在默认多生成 `report.inline.html`，遇到「截图加载不了」先换成它。
+> `report.html` 的行为不变（仍相对引用、仍不内联 base64），既有消费方不受影响。
+
+报告写盘后还会**校验引用的图片资产**：解析 `report.md` / `report.html` 里的图片引用，
+逐条检查报告目录下是否存在、是否 0 字节；缺失或空文件会写进
+
+- 工具返回的 `warnings`（英文报告用英文告警）；
+- `report.md` / `report.html` 的 Warnings 段（判定与分数不变，只是不能静默当没发生）；
+- `meta.json → reportAssets`：`{ checked, missing, empty, html, markdown, inlineHtml, at }`，
+  `missing` / `empty` 里的每项带 `ref`、`path`、`bytes` 与来源文件 `sources`。
+
 `report.html` 是单文件、无 JavaScript、无外链，可直接双击打开：
 
 | 区块 | 看什么 |
@@ -637,7 +658,9 @@ diff 低于合格线四项；这些数字用于 CI 可视化，最终判定仍�
 | 设计评审 | 评审 verdict、`designHash` 与当前设计包是否一致、reviewer（sessionId / cwd）、评审时间、参与哈希的文件数；没有评审文件时整段省略；无效评审会显著标红 |
 | 运行信息 | capture / diff / probe / report 各段耗时（毫秒）与时间；只展示本次实际发生的段 |
 | 分数曲线 | 每轮 score 的变化，是否在收敛 |
-| 三图对照 | 设计图 / 截图 / 差异热力图（无设计源时显示占位说明） |
+| 三图对照 | 设计图 / 截图 / 差异热力图（无设计源时显示占位说明）；`report.inline.html` 里是内联图，图注仍写原文件名 |
+| 自包含副本 | `report.inline.html`：图片 base64 内联、无相对路径；预览器/HTTP 场景直接打开它 |
+| 资产校验 | 引用图片缺失 / 0 字节时进 Warnings 段与 `meta.reportAssets`；出现告警先重新生成报告或补齐图片 |
 | 风格指标 | 参考 vs 产出的风格分、色板距离（背景色 + 内容色板）、明度/饱和、边缘密度、填充率、背景与内容主色板、说明；没有 style 数据时整段省略 |
 | 风格基线 | 档案 `styleBaseline` 的路径、SHA-256 与用途（仅风格参考，不参与像素判定） |
 | 基线对比 | 基线名、保存 / 对比时间、分数与是否通过（来自 `<run>/baseline/*/compare.json`）；没有可采信的对比结果时整段省略 |
@@ -682,6 +705,7 @@ diff 低于合格线四项；这些数字用于 CI 可视化，最终判定仍�
 | 没有设计稿，能不能直接开做 | 用户要求自主设计时走设计模式（3.5）：先出设计包再实现；只是不需要新设计时走 3.4 无素材，别自己画完顺手当设计源 |
 | Paper 的 `get_tokens` 返回 `[]` | 正常；只写节点级样式，不要因此改走截图 |
 | 浏览器起不来（`spawn EPERM`） | 受限沙箱禁止起子进程；换非受限会话，或只跑核心集自测 |
-| 报告图片打不开 | 报告与三张图必须在同一目录；`ui_report` 默认会把外部图片复制进报告目录 |
+| 报告图片打不开 | 先打开同目录的 `report.inline.html`（图片已 base64 内联，不依赖同目录文件）；仍破图就看 Warnings 段 / `meta.json.reportAssets`，确认图片是否缺失或 0 字节后重新生成报告 |
+| 预览器 / HTTP 里打开 `report.html` 图片不显示 | 预览器换了 URL 前缀，相对路径失效。用 `ui_report` 同目录产出的 `report.inline.html`，它是自包含的；`report.html` 保持相对路径不变 |
 
 更多：安装与排错见 `docs/INSTALL.md`；设计源细节见 `docs/paper-mcp.md`、`docs/design-sources.md`。

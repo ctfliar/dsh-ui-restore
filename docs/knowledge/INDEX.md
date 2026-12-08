@@ -3,12 +3,13 @@
 > 本文件由 `scripts/knowledge-index.mjs` 生成，请勿手工编辑。
 > 重新生成：`node scripts/knowledge-index.mjs`；一致性校验：`node scripts/knowledge-index.mjs --check`。
 
-共 **1** 个项目 · **3** 个案例（passed 1 / failed 2 / superseded 0）· **3** 个 patterns 资产。
+共 **2** 个项目 · **4** 个案例（passed 1 / failed 3 / superseded 0）· **3** 个 patterns 资产。
 
 ## 项目案例
 
 | 项目 | 案例 | 状态 | 日期 | 链接 |
 | --- | --- | --- | --- | --- |
+| [newlili（新丽丽）](projects/newlili/README.md) | 失败案例：全站搜索框验收 77.29%（对齐错位 + 结果页 H5 变短） | ❌ failed | 2026-12-03 | [2026-12-03-h5-search-scene-failed.md](projects/newlili/cases/2026-12-03-h5-search-scene-failed.md) |
 | [直通车官网（zhitongche）](projects/zhitongche/README.md) | 失败案例 v0：手绘 SVG 图标（误解风格） | ❌ failed | 2026-11-26 | [2026-11-26-icons-v0-svg-failed.md](projects/zhitongche/cases/2026-11-26-icons-v0-svg-failed.md) |
 | [直通车官网（zhitongche）](projects/zhitongche/README.md) | 失败案例 v1：首次图像生成（有底座、灰棚底） | ❌ failed | 2026-11-26 | [2026-11-26-icons-v1-gen-failed.md](projects/zhitongche/cases/2026-11-26-icons-v1-gen-failed.md) |
 | [直通车官网（zhitongche）](projects/zhitongche/README.md) | 案例：一级分类图标（参考风格复刻） | ✅ passed | 2026-11-26 | [2026-11-26-icons-v2-passed.md](projects/zhitongche/cases/2026-11-26-icons-v2-passed.md) |

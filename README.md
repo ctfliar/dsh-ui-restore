@@ -19,7 +19,7 @@
 | 风格指标 | `ui_diff` / `ui_report` | 参考 vs 产出的色板、明度、饱和、边缘密度、填充率与风格分；写进 `diff.json` / `meta.json`，报告新增「风格指标」段；**只作证据，不改 `pass` 判定**。默认计算，`style: false` 可跳过（只省风格分析，不影响 `pass`） |
 | 样式探针 | `ui_probe` | 契约模式逐属性对比 `getComputedStyle`（`expected/actual/delta/severity`）；审计模式查溢出/硬编码色/字号间距/缺 alt/焦点/空态 |
 | 几何断言 | `ui_probe` | ui-spec `elements[].expect` 声明 `bbox` / `withinViewport` / `noOverlap` / `notClipped` / `visible`，在真实布局上验证；**无截图也能抓布局问题**，失败项进 `probe.json → geometry[]`，工具返回体另给 `geometry` 摘要 |
-| 验收报告 | `ui_report` | Markdown + 单文件 HTML（无 JS、无外链、可打印），含三图、风格指标、差异表、属性表、修复清单、夹具声明；可选 `formats` 追加 SARIF 2.1.0 / JUnit XML |
+| 验收报告 | `ui_report` | Markdown + 单文件 HTML（无 JS、无外链、可打印），含三图、风格指标、差异表、属性表、修复清单、夹具声明；另出**自包含** `report.inline.html`（图片 base64 内联，供预览器/HTTP）；写盘后校验图片资产，缺失/0 字节进 warnings 与 `meta.reportAssets`；可选 `formats` 追加 SARIF 2.1.0 / JUnit XML |
 | 基线管理 | `scripts/baseline.mjs` | `save` / `compare` / `list`：把「和上次验收通过的截图比」做成可复用动作；`compare.json` 进入报告「基线对比」段；旧基线自动归档到 `history/`，不删除 |
 | 编排 | 5 个 Agent 预设 | 队长（编排）/ 设计师（无参考时自主设计并产出设计包）/ 画师（实现）/ 接线者（接真实接口）/ 验收者（只读 + shell 跑 rules 门禁） |
 | 方法 | SKILL 自动注册 | 安装后新会话的 skill 目录直接出现 `ui-restore` |
@@ -43,7 +43,7 @@ plugin_manager { "action": "install_bundle", "target": "<包目录绝对路径>"
    要接真实接口时补 `api` 段：来源、环境、允许的 host、凭据环境变量名；要**无参考自主设计**时
    把 `design.mode` 写成 `"from-scratch"` 并补 `brief` / `styleRefs` / `outputs`，默认 `reference`）；
 3. 告诉队长要还原的页面、档案 id、允许改动的目录；有接口需求时说明测试环境与登录方式；
-4. 验收者产出 `<run>/report.html`，按报告判定；有接口任务时 `run/api-map.json` 一并交付。
+4. 验收者产出 `<run>/report.html`（与自包含 `<run>/report.inline.html`），按报告判定；有接口任务时 `run/api-map.json` 一并交付。在 DSH 预览器 / HTTP 环境里优先打开 `report.inline.html`。
 
 完整示例、五种设计源用法、一轮闭环动作序列与阈值说明见 **[docs/USAGE.md](docs/USAGE.md)**。
 
@@ -158,7 +158,9 @@ node scripts/baseline.mjs list    --run <run>
 
 ## CI 导出（SARIF / JUnit）
 
-`ui_report` 默认仍只写 `report.md` + `report.html`；需要接 CI 时用 `formats` **追加**：
+`ui_report` 默认只写 `report.md` + `report.html`，并始终附带自包含 `report.inline.html`
+（图片 base64 内联，用于 DSH 预览器 / HTTP 场景；`report.html` 仍用相对路径，行为不变）。
+需要接 CI 时用 `formats` **追加**：
 
 ```json
 { "run": "output/ui-restore/run-20261130-101500", "formats": ["sarif", "junit"] }
@@ -169,7 +171,7 @@ node scripts/baseline.mjs list    --run <run>
 | `sarif` | `report.sarif.json`（SARIF 2.1.0） | GitHub Code Scanning 等 SARIF 入口 |
 | `junit` | `report.junit.xml` | CI 测试报告面板（GitHub Actions / GitLab JUnit） |
 
-- **默认行为不变**：不传 `formats` 不会多出文件；`markdown` / `html` 始终生成，`formats` 只追加。
+- **默认行为不变**：不传 `formats` 不会多出 `report.sarif.json` / `report.junit.xml`；`markdown` / `html` 始终生成，`formats` 只追加（自包含 `report.inline.html` 与图片资产校验也不受 `formats` 影响）。
 - SARIF：失败 probe 属性 → `ui-restore/probe-check`，选择器缺失 → `ui-restore/selector-miss`，
   审计问题 → `ui-restore/audit-<kind>`；`high` = error，`medium`/`low` = warning；无问题时空 `results`。
 - JUnit：suite 名带 run id；probe 属性 / selectorMiss / 审计问题 / diff 判定各一个 testcase，
@@ -216,7 +218,8 @@ dsh-ui-restore/
     bump + `npm publish`（不带 provenance），不 push 任何 git 远端。同一版本不要和 CI 发布重复。
 - **预设变更**：预设行 id（`preset-ui-restore*`）一旦发布就当作公开 id；改名会打断已选该预设的会话。
 - **报告契约**：`report.md` / `report.html` 的章节与 `diff.json` / `probe.json` 的字段是下游可依赖的
-  稳定面，新增字段可以，删除/改名要按不兼容变更处理。
+  稳定面，新增字段可以，删除/改名要按不兼容变更处理。`report.inline.html`、工具返回的
+  `inlineHtmlPath` / `reportAssets` 与 `meta.json.reportAssets` 是向后兼容的追加项。
 
 ## License
 

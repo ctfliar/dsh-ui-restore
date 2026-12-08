@@ -13,7 +13,7 @@
  * 产物默认写在系统临时目录（<tmp>/dsh-ui-restore-selftest-*），不污染工作区；
  * 用 --out <dir> 指定目录，用 --keep 保留临时目录（默认也保留，方便取证）。
  */
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
@@ -2861,6 +2861,74 @@ async function coreSuite() {
     assert(html.includes('字体依赖系统字体栈') || markdown.includes('字体依赖系统字体栈'), '夹具声明应展开已知问题内容');
   });
 
+  await test('ui_report 生成自包含 report.inline.html：图片 data:image 内联、无外链/脚本、report.html 不回归', () => {
+    assert(existsSync(reportResult.inlineHtmlPath), 'report.inline.html 应存在');
+    const inline = readFileSync(reportResult.inlineHtmlPath, 'utf8');
+    assert(/^<!doctype html>/i.test(inline.trim()), 'inline HTML 应以 <!doctype html> 开头');
+    assertEqual((inline.match(/<img /g) ?? []).length, 3, 'inline HTML 应有三张内联图');
+    assertEqual((inline.match(/src="data:image\/png;base64,[A-Za-z0-9+/=]+"/g) ?? []).length, 3, '三张图都应是 data:image/png;base64');
+    assert(!/<script/i.test(inline), 'inline HTML 不应包含任何 <script>');
+    assert(!/\bsrc="(?!data:image\/)/i.test(inline), 'inline HTML 的 src 只能是 data:image');
+    assert(!/\bhref="[^"#]/i.test(inline), 'inline HTML 不应有相对/外部链接');
+    assert(!/src="(?:design|shot|diff|side-by-side)\.(?:png|jpe?g)"/i.test(inline), 'inline HTML 不应引用同目录图片文件');
+    assert(inline.includes('自包含副本'), 'inline HTML 应声明自己是自包含副本（供预览器/HTTP 场景）');
+    assert(inline.includes('· shot.png'), 'inline HTML 图注仍应写出原图片文件名，便于对照');
+    // 既有 report.html 不回归：仍用同目录相对路径、仍不内联 base64。
+    const html = readFileSync(reportResult.htmlPath, 'utf8');
+    assert(html.includes('src="shot.png"'), 'report.html 应继续相对引用 shot.png');
+    assert(!/data:image/i.test(html), 'report.html 不应被 inline 副本改成 base64');
+    assert(!/<img[^>]+src="report\.inline\.html"/i.test(html), 'report.html 不应把 inline 副本当图片引用');
+  });
+
+  await test('ui_report 资产校验：缺失 / 0 字节图片进 warnings、meta.reportAssets 与报告正文', () => {
+    const runDir = join(baseDir, 'run-report-assets');
+    ensureDir(runDir);
+    writePng(join(runDir, 'design.png'), pngBytes(designFile));
+    writePng(join(runDir, 'shot.png'), pngBytes(designFile));
+
+    const healthy = buildReport({ run: runDir, cwd: baseDir, locale: 'zh' });
+    assertEqual(healthy.reportAssets.missing.length, 0, '图片都在时不应报缺失');
+    assertEqual(healthy.reportAssets.empty.length, 0, '图片都在时不应报 0 字节');
+    assert(healthy.reportAssets.checked.some((entry) => entry.ref === 'shot.png'), '资产校验应解析到 shot.png 引用');
+    assert(existsSync(healthy.inlineHtmlPath), '资产校验不应阻止 inline 报告生成');
+    assertEqual(readMeta(runDir).artifacts.reportInlineHtml, 'report.inline.html', 'meta.artifacts 应记录 inline 报告');
+
+    // 0 字节：文件在但内容为空，正文与 meta 都必须留证。
+    writeFileSync(join(runDir, 'shot.png'), '');
+    const emptyReport = buildReport({ run: runDir, cwd: baseDir, locale: 'zh', shot: join(runDir, 'shot.png') });
+    assert(
+      emptyReport.warnings.some((warning) => warning.includes('图片资产为空') && warning.includes('shot.png')),
+      `0 字节图片应进 warnings，实际 ${JSON.stringify(emptyReport.warnings)}`,
+    );
+    assertEqual(emptyReport.reportAssets.empty.length, 1, '0 字节图片应进 reportAssets.empty');
+    assertEqual(emptyReport.reportAssets.empty[0].ref, 'shot.png', 'empty 记录应指向 shot.png');
+    assert(readFileSync(emptyReport.htmlPath, 'utf8').includes('图片资产为空'), '报告正文应显示 0 字节告警');
+    const emptyMeta = readMeta(runDir);
+    assertEqual(emptyMeta.reportAssets.empty.length, 1, 'meta.reportAssets.empty 应记录 0 字节资产');
+    assert(
+      emptyMeta.thresholds.report.warnings.some((warning) => warning.includes('图片资产为空')),
+      'meta.thresholds.report.warnings 也应带资产告警',
+    );
+
+    // 缺失：删除图片后报告仍按显式输入引用它，校验必须抓住破图而不是静默。
+    unlinkSync(join(runDir, 'shot.png'));
+    const missingReport = buildReport({ run: runDir, cwd: baseDir, locale: 'zh', shot: join(runDir, 'shot.png') });
+    assert(
+      missingReport.warnings.some((warning) => warning.includes('图片资产缺失') && warning.includes('shot.png')),
+      `缺失图片应进 warnings，实际 ${JSON.stringify(missingReport.warnings)}`,
+    );
+    assertEqual(missingReport.reportAssets.missing.length, 1, '缺失图片应进 reportAssets.missing');
+    assertEqual(missingReport.reportAssets.missing[0].ref, 'shot.png', 'missing 记录应指向 shot.png');
+    const missingHtml = readFileSync(missingReport.htmlPath, 'utf8');
+    assert(missingHtml.includes('图片资产缺失'), '报告正文应显示缺失告警');
+    const missingInline = readFileSync(missingReport.inlineHtmlPath, 'utf8');
+    assert(!/\bsrc="(?!data:image\/)/i.test(missingInline), 'inline 副本缺图时也不能留相对路径 src');
+    assert(missingInline.includes('无法内联'), 'inline 副本缺图时应显示无法内联的占位说明');
+    const missingMeta = readMeta(runDir);
+    assertEqual(missingMeta.reportAssets.missing.length, 1, 'meta.reportAssets.missing 应记录缺失资产');
+    assertEqual(missingMeta.reportAssets.missing[0].sources.join(','), 'report.html,report.md', '缺失记录应带引用来源');
+  });
+
   await test('ui_report formats：可追加 SARIF 2.1.0 与 JUnit XML，默认不生成新文件', () => {
     // 默认行为：不传 formats 时不能多出 report.sarif.json / report.junit.xml，返回也不带路径。
     const defaultOut = join(baseDir, 'report-formats-default');
@@ -3909,6 +3977,32 @@ async function browserSuite(config) {
       await page.setViewportSize({ width: 420, height: 900 });
       const narrow = await page.evaluate(() => ({ scrollWidth: document.documentElement.scrollWidth, innerWidth: window.innerWidth }));
       assert(narrow.scrollWidth <= narrow.innerWidth + 2, `窄屏不应横向溢出（${narrow.scrollWidth} > ${narrow.innerWidth}）`);
+
+      // 自包含副本：file:// 打开时图片是 data URI，必须真实解码（naturalWidth > 0），
+      // 不依赖同目录 PNG——这正是 DSH 预览器 / HTTP 场景需要的那份报告。
+      assert(existsSync(report.inlineHtmlPath), '浏览器集应生成 report.inline.html');
+      await page.goto(pathToFileURL(report.inlineHtmlPath).href, { waitUntil: 'load' });
+      await page.waitForFunction(
+        () => Array.from(document.images).every((image) => image.complete && image.naturalWidth > 0),
+        undefined,
+        { timeout: 10000 },
+      ).catch(() => {});
+      const inlineProbe = await page.evaluate(() => ({
+        images: Array.from(document.images).map((image) => ({
+          src: image.getAttribute('src') ?? '',
+          loaded: image.complete && image.naturalWidth > 0,
+          naturalWidth: image.naturalWidth,
+        })),
+        scripts: document.querySelectorAll('script').length,
+        links: Array.from(document.querySelectorAll('a[href]')).map((node) => node.getAttribute('href')),
+      }));
+      assertEqual(inlineProbe.scripts, 0, 'inline 报告不应加载脚本');
+      assert(inlineProbe.images.length >= 3, `inline 报告应有至少三张图，实际 ${inlineProbe.images.length}`);
+      for (const image of inlineProbe.images) {
+        assert(image.src.startsWith('data:image/'), `inline 报告图片应是 data URI：${image.src.slice(0, 40)}`);
+        assert(image.loaded && image.naturalWidth > 0, 'inline 报告图片应能解码（naturalWidth > 0）');
+      }
+      assert(inlineProbe.links.every((href) => href.startsWith('#')), 'inline 报告不应有非锚点链接');
       await context.close();
     } finally {
       await launched.browser.close().catch(() => {});

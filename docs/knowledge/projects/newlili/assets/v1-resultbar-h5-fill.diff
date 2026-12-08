@@ -1,0 +1,69 @@
+# 证据：结果页搜索条 H5 铺满修复（t2，未 commit）
+#
+# 仓库: D:\work\project\newlili\hb-shop-h5
+# 文件: src/pages/search/result/index.vue（+23 / -1）
+# 取于: 2026-12-08（工作区未提交改动）
+# 说明: H5 无微信胶囊 -> 整行铺满(375 视口 321px)；小程序仍 440rpx + 胶囊反算 maxWidth
+diff --git a/hb-shop-h5/src/pages/search/result/index.vue b/hb-shop-h5/src/pages/search/result/index.vue
+index 9bb21378e..17aabdd22 100644
+--- a/hb-shop-h5/src/pages/search/result/index.vue
++++ b/hb-shop-h5/src/pages/search/result/index.vue
+@@ -22,6 +22,7 @@
+         </view>
+         <view
+           class="result-nav__bar"
++          :class="{ 'result-nav__bar--fill': resultBarFill && !navBarMaxWidth }"
+           :style="navBarMaxWidth ? { maxWidth: navBarMaxWidth } : {}"
+         >
+           <SearchSceneBar
+@@ -535,6 +536,17 @@ import { openCart } from '@/utils/cartEntry'
+ 
+ const ADD_CART_FAIL_MESSAGE = '加入购物车失败，请稍后重试'
+ 
++// 结果页搜索条宽度策略按平台区分（页面状态差异，不是设计差异）：
++// 小程序右上角有微信胶囊，搜索条必须收短到胶囊左侧（440rpx + 按胶囊反算 maxWidth）；
++// H5/网页端没有胶囊，同一份 440rpx 会让搜索框在浏览器与预览里明显被截短，故整行铺满
++const RESULT_BAR_FILL = (() => {
++  let fill = false
++  // #ifdef H5
++  fill = true
++  // #endif
++  return fill
++})()
++
+ export default {
+   name: 'SearchResult',
+   components: {
+@@ -556,6 +568,9 @@ export default {
+       navRowHeight: '',
+       // 搜索条可用最大宽度（px 字符串，按胶囊左缘反算；H5 留空走 CSS）
+       navBarMaxWidth: '',
++      // 搜索条是否整行铺满：仅 H5（无胶囊）为 true；模板再与 !navBarMaxWidth 组合，
++      // 小程序只要反算出胶囊宽度就不铺满（避免条件编译异常时顶到胶囊）
++      resultBarFill: RESULT_BAR_FILL,
+       // 场景切换整页重入中：watch 与键盘确认共用一个入口，避免重复 redirect
+       redirecting: false,
+ 
+@@ -1277,7 +1292,7 @@ export default {
+   flex-shrink: 0;
+ }
+ 
+-// 场景搜索框（设计稿「搜索页更新」）：结果页不带搜索按钮，固定短款宽度，
++// 场景搜索框（设计稿「搜索页更新」）：结果页不带搜索按钮，小程序固定 440rpx 短款宽度，
+ // 右侧给微信胶囊留出空间，避免被右上角悬浮按钮遮挡
+ .result-nav__bar {
+   flex: none;
+@@ -1285,6 +1300,13 @@ export default {
+   min-width: 0;
+ }
+ 
++// H5/网页端没有微信胶囊：搜索条占满返回按钮以外的整行（375 宽视口下 321px，原 440rpx=220px），
++// 避免浏览器与 DSH 预览里固定 440rpx 造成「搜索框变短」；小程序仍走上一条 440rpx + 胶囊反算 maxWidth
++.result-nav__bar--fill {
++  flex: 1;
++  width: auto;
++}
++
+ // 自定义组件宿主节点在微信小程序里默认不是块级元素，显式撑满容器宽度
+ .scene-bar-host {
+   display: block;

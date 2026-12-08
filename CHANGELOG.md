@@ -5,6 +5,34 @@
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-08
+
+### Added
+
+- **自包含报告**：`ui_report` 默认额外生成 `report.inline.html`（图片以 `data:image/*;base64` 内联），
+  不依赖相对文件路径；`report.html` 保持原样（0 script / 0 外链）。用于 DSH 预览器、HTTP 预览等
+  只拿到单个 HTML 的场景；实测 HTTP 下 `report.html` 三图 naturalWidth=0，`report.inline.html` 三图 355×37 正常。
+- **报告资产校验**：生成后解析引用的图片，缺失或 0 字节 → warnings、报告 Warnings 段、
+  `meta.reportAssets { checked, missing, empty }`；inline 缺图渲染「无法内联」占位，不再静默。
+- **知识库案例**：新增 newlili 项目与 `2026-12-03-h5-search-scene-failed.md`（77.29% 失败复盘：
+  裁切错位 1px + 字体、结果页 H5 220px 变短、报告相对路径失效），12 个证据资产、索引刷新。
+
+### Fixed
+
+- 报告截图在 HTTP/预览器环境加载失败（inline 自包含解决）；
+- 缺失/空图片不再静默通过。
+
+### Known
+
+- newlili 结果页 H5 修复（220 → 321px，仅 `result/index.vue`）已做静态 + 条件编译验证；
+  8088 未运行，尚未整页 97% 复验。
+- 当前已运行的 DSH 会话需重启/reload 插件后，`ui_report` 才会返回 `inlineHtmlPath` / `reportAssets`。
+
+### Tests
+
+- `check` 通过；`lint` 0；`selftest` 71 PASS；`selftest:browser` 79 PASS；
+  案例 25 条相对链接 0 broken，索引 `--check` 一致。
+
 ## [0.9.0] - 2026-12-01
 
 ### Added
